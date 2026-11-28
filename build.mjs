@@ -4,7 +4,7 @@ import { build, transform } from 'esbuild';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-const PAGES = ['treino', 'sessao'];
+const PAGES = ['treino', 'sessao', 'aprender'];
 const FONT = 'node_modules/@fontsource-variable/roboto-mono/files/roboto-mono-latin-wght-normal.woff2';
 
 rmSync('dist', { recursive: true, force: true });

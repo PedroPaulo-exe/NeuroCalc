@@ -32,22 +32,25 @@ export function createSpeaker(opts: { keepAlive?: boolean } = {}) {
     if (actx.state === 'suspended') actx.resume().catch(() => {});
   }
 
-  /** sinal curto de erro: dois toques graves descendentes */
-  function errorBeep() {
+  function tones(notes: [freq: number, at: number][], type: OscillatorType, vol: number, len: number) {
     keepAwake();
     const ctx = actx;
     if (!ctx) return;
     const t0 = ctx.currentTime + 0.01;
-    for (const [f, dt] of [[220, 0], [165, 0.12]]) {
+    for (const [f, dt] of notes) {
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'triangle'; o.frequency.value = f;
+      o.type = type; o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, t0 + dt);
-      g.gain.exponentialRampToValueAtTime(0.35, t0 + dt + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.11);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + dt + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + len);
       o.connect(g).connect(ctx.destination);
-      o.start(t0 + dt); o.stop(t0 + dt + 0.13);
+      o.start(t0 + dt); o.stop(t0 + dt + len + 0.02);
     }
   }
+  /** sinal curto de erro: dois toques graves descendentes */
+  const errorBeep = () => tones([[220, 0], [165, 0.12]], 'triangle', 0.35, 0.11);
+  /** sinal curto de acerto: dois toques agudos ascendentes */
+  const okBeep = () => tones([[660, 0], [990, 0.07]], 'sine', 0.2, 0.09);
 
   function say(text: string) {
     if (opts.keepAlive) keepAwake();
@@ -86,5 +89,6 @@ export function createSpeaker(opts: { keepAlive?: boolean } = {}) {
     resetWarn() { warned = false; },
     keepAwake,
     errorBeep,
+    okBeep,
   };
 }

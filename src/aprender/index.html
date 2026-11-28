@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroCalc — aprender soma</title>
+<meta name="description" content="Aprenda a somar no ábaco passo a passo: coluna por coluna, com amigos do 5 e amigos do 10.">
+<meta name="theme-color" content="#323437">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/roboto-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+main{display:flex;flex-direction:column;justify-content:center;align-items:center}
+.lesson{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 40px;align-items:center}
+.left{display:flex;flex-direction:column;gap:14px}
+#prob{font-size:clamp(34px,6vw,60px);text-align:left}
+.steps{display:flex;flex-wrap:wrap;gap:6px}
+.steps span{font-size:12px;padding:4px 10px;border-radius:12px;background:var(--alt);color:var(--sub)}
+.steps .cur{color:var(--bg);background:var(--main)}
+.steps .ok{color:var(--main)}
+.card{background:var(--alt);border-radius:10px;padding:16px 18px}
+#rule{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#rule b{color:var(--main);font-weight:500;font-size:15px}
+#rule code{font:inherit;font-size:20px;color:var(--text)}
+#explain{margin:8px 0 12px;color:var(--sub);font-size:14px;line-height:1.6}
+#moves{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:6px;font-size:15px}
+#moves li::marker{color:var(--sub)}
+#moves li.cur{color:var(--main)}
+#moves li.done{color:var(--sub);text-decoration:line-through}
+.why{max-width:none;text-align:left;color:var(--sub);font-size:13px}
+.why summary{padding:4px 0}
+.why p{line-height:1.6;margin:8px 0}
+.why b{color:var(--text);font-weight:500}
+.right{display:flex;flex-direction:column;align-items:center;gap:10px}
+#abaco{width:min(470px,100%)}
+#abaco .bd{cursor:pointer}
+#abaco .bd:hover{opacity:.85}
+.col.hl{fill:rgba(226,183,20,.14)}
+.col.hl2{fill:rgba(209,208,197,.07)}
+.lbl{fill:var(--sub);font-size:12px;font-family:var(--font)}
+#val{color:var(--sub);font-size:14px}
+#val b{color:var(--text);font-size:22px;font-weight:500;margin-left:4px}
+#msg{min-height:24px;font-size:15px;color:var(--err);text-align:center}
+#msg.good{color:var(--main)}
+#msg.big{font-size:28px;font-weight:500}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ctl button{color:var(--sub);background:var(--alt);padding:10px 16px;min-height:44px;font-size:14px}
+.ctl button:hover{color:var(--bg);background:var(--text)}
+.ctl button.pri{color:var(--bg);background:var(--main)}
+.ctl button.pri:hover{background:var(--text)}
+.count{color:var(--sub);font-size:13px;padding:8px 10px}
+.count b{color:var(--text);font-weight:500}
+@media (max-width:800px){
+  .lesson{grid-template-columns:minmax(0,1fr)}
+  #prob{text-align:center}
+  .steps{justify-content:center}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="./">
+      <!-- @include ../shared/logo.svg -->
+      <div>neurocalc<small>aprender soma</small></div>
+    </a>
+    <div class="hright">
+      <span class="count">contas feitas <b id="doneN">0</b></span>
+      <a class="page" href="../treino/">treino →</a>
+      <a class="page" href="../sessao/">sessão →</a>
+    </div>
+  </header>
+
+  <nav id="cfg" aria-label="Opções da aula">
+    <div class="g"><span class="lb">algarismos</span><button data-d="1">1</button><button data-d="2">2</button><button data-d="3">3</button></div>
+    <i class="sep"></i>
+    <div class="g"><span class="lb">ordem</span>
+      <button data-o="ltr" title="Padrão do ábaco: da casa maior para a menor">esquerda → direita</button>
+      <button data-o="rtl" title="Como no papel: da unidade para a casa maior">direita → esquerda</button>
+    </div>
+    <i class="sep"></i>
+    <div class="g">
+      <button data-t="speak"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>ler instruções</button>
+    </div>
+  </nav>
+
+  <main>
+    <section class="lesson">
+      <div class="left">
+        <div id="prob"></div>
+        <div class="steps" id="steps"></div>
+        <div class="card">
+          <div id="rule"></div>
+          <p id="explain"></p>
+          <ol id="moves"></ol>
+        </div>
+        <details class="why">
+          <summary>por que da esquerda para a direita?</summary>
+          <p>No ábaco a soma é feita <b>da casa maior para a menor</b>, na mesma ordem em que você lê e fala o número ("quarenta e sete": primeiro o 40, depois o 7).</p>
+          <p>Assim o resultado já aparece certo nas casas grandes antes de terminar, e o <b>vai um</b> cai na coluna da esquerda, que você já somou: é só acrescentar 1 conta nela.</p>
+          <p>Da direita para a esquerda também chega no resultado certo (é o jeito do papel), mas não é o método do ábaco.</p>
+        </details>
+      </div>
+      <div class="right">
+        <div id="abaco" aria-label="ábaco: clique nas contas para movê-las"></div>
+        <div id="val"></div>
+        <div id="msg" role="status"></div>
+        <div class="ctl">
+          <button id="show" class="pri" title="Mostrar este passo (espaço)">mostrar passo</button>
+          <button id="redo" title="Voltar o ábaco para o começo deste passo (z)">refazer passo</button>
+          <button id="new" title="Nova conta (n)">nova conta</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="keys">
+      <span>clique nas contas para movê-las</span>
+      <span><kbd>espaço</kbd> mostrar passo</span>
+      <span><kbd>z</kbd> refazer passo</span>
+      <span><kbd>n</kbd> nova conta</span>
+    </div>
+  </footer>
+</div>
+<div id="toast" role="status"></div>
+<script type="module" src="./main.ts"></script>
+</body>
+</html>

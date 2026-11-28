@@ -11,14 +11,14 @@ type Mode = Op | 'mix';
 interface Config {
   mode: Mode; digits: number; terms: number;
   lenType: 'time' | 'count'; time: number; count: number;
-  speak: boolean; listen: boolean; goal: number;
+  speak: boolean; listen: boolean; sound: boolean; goal: number;
 }
 interface Entry { p: Problem; ok: boolean; ms: number; given: string }
 interface Day { n: number; ok: number }
 
 const NAME: Record<Mode, string> = { add: 'soma', sub: 'subtração', mul: 'multiplicação', div: 'divisão', mix: 'aleatório' };
 
-const defaults: Config = { mode: 'add', digits: 2, terms: 2, lenType: 'time', time: 60, count: 25, speak: true, listen: false, goal: 50 };
+const defaults: Config = { mode: 'add', digits: 2, terms: 2, lenType: 'time', time: 60, count: 25, speak: true, listen: false, sound: true, goal: 50 };
 const cfg: Config = { ...defaults, ...store.get<Partial<Config>>('cfg', {}) };
 const saveCfg = () => store.set('cfg', cfg);
 
@@ -198,6 +198,8 @@ function answer(given: string) {
   const ok = given !== '' && Number(given) === cur.answer;
   entries.push({ p: cur, ok, ms: performance.now() - pStart, given: given || '—' });
   tally(ok);
+  if (cfg.sound && ok) voice.okBeep();
+  else if (cfg.sound && given) voice.errorBeep(); // pular (esc) não apita
   if (ok) {
     advance();
     void ansEl.offsetWidth;
@@ -305,7 +307,7 @@ function syncCfg() {
   nav.querySelectorAll<HTMLElement>('.g').forEach(g => {
     const k = g.dataset.k as keyof Config | 'toggles';
     g.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
-      const on = k === 'toggles' ? Boolean(cfg[b.dataset.t as 'speak' | 'listen']) : String(cfg[k as keyof Config]) === b.dataset.v;
+      const on = k === 'toggles' ? Boolean(cfg[b.dataset.t as 'speak' | 'listen' | 'sound']) : String(cfg[k as keyof Config]) === b.dataset.v;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
@@ -322,6 +324,11 @@ nav.addEventListener('click', e => {
   if (!k) return;
   if (k === 'toggles') {
     if (b.dataset.t === 'listen') mic.toggle();
+    else if (b.dataset.t === 'sound') {
+      cfg.sound = !cfg.sound; saveCfg(); syncCfg();
+      toast(cfg.sound ? 'sons de acerto e erro ligados' : 'sons desligados');
+      if (cfg.sound) voice.okBeep();
+    }
     else {
       primed = true; voice.resetWarn(); cfg.speak = !cfg.speak; saveCfg(); syncCfg();
       if (cfg.speak) { toast('leitura ligada'); speak(sayP(cur)); } else { voice.hush(); toast('leitura desligada'); }

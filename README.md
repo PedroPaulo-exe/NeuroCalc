@@ -3,18 +3,24 @@
 Treino diário de cálculo mental com ábaco, feito em TypeScript, com leitura das contas em voz alta e respostas por voz.
 Funciona melhor no **Chrome** ou no **Edge** (reconhecimento de voz).
 
+**Acesse:** https://neurocalc-green.vercel.app/treino/ · [sessão](https://neurocalc-green.vercel.app/sessao/)
+
+<!-- Imagem do site: salve o print em docs/screenshot.png e descomente a linha abaixo -->
+<!-- ![NeuroCalc](docs/screenshot.png) -->
+
 ## Páginas
-| caminho    | o que é |
-|------------|---------|
-| `/treino/` | treino livre: contas sem parar, por tempo ou por quantidade, com meta diária |
-| `/sessao/` | sessão: 10 questões, 40 s cada, nota final e histórico |
+| página | o que é |
+|--------|---------|
+| [`/treino/`](https://neurocalc-green.vercel.app/treino/) | treino livre: contas sem parar, por tempo ou por quantidade, com meta diária |
+| [`/sessao/`](https://neurocalc-green.vercel.app/sessao/) | sessão: 10 questões, 40 s cada, nota final e histórico |
+| [`/aprender/`](https://neurocalc-green.vercel.app/aprender/) | aprender soma: passo a passo no ábaco clicável (direto, amigos do 5, amigos do 10) |
 
 A raiz `/` redireciona para `/treino/` (configurado em `vercel.json`).
 
 ## Estrutura
 ```
 src/
-  shared/        código e estilo usados pelas duas páginas
+  shared/        código e estilo usados por todas as páginas
     base.css       tema, fonte, cabeçalho, palco, ábaco, rodapé
     logo.svg       logo (também vira o favicon)
     abacus.ts      ábaco em SVG
@@ -25,20 +31,22 @@ src/
     toast.ts, dom.ts
   treino/        index.html + main.ts
   sessao/        index.html + main.ts
+  aprender/      index.html + main.ts
 build.mjs        junta tudo em dist/<página>/
 ```
 No build, cada página vira um único `index.html` (CSS e JS embutidos), mais a fonte e o favicon.
-Cada pasta de `dist/` é autossuficiente: dá para publicar as duas juntas ou só uma delas.
+Cada pasta de `dist/` é autossuficiente: dá para publicar todas juntas ou só uma delas.
 
 ## Desenvolver
 ```
 npm install
-npm run build    # checa os tipos e gera dist/treino/ e dist/sessao/
+npm run build    # checa os tipos e gera dist/treino/, dist/sessao/ e dist/aprender/
 npm run serve    # abre em http://localhost:3000/treino/
 ```
 
 ## Publicar no Vercel
-Importe o repositório: `vercel.json` já define o build (`npm run build`) e a pasta de saída (`dist`).
+Publicado em https://neurocalc-green.vercel.app. Cada push no `main` faz um novo deploy.
+O `vercel.json` já define o build (`npm run build`) e a pasta de saída (`dist`).
 A fonte Roboto Mono é servida pelo próprio site (pacote `@fontsource-variable/roboto-mono`), sem Google Fonts.
 
 ## Treino livre
@@ -55,5 +63,10 @@ A fonte Roboto Mono é servida pelo próprio site (pacote `@fontsource-variable/
   (2 × 1 alg. por padrão, ou 2 × 2 alg.). A divisão é sempre exata e o resultado tem 2 algarismos.
 - Pausar (`esc`), pular e parar. No fim: média de acertos, nota, tempo médio e a lista das 10 contas. `h` abre o histórico.
 - Voz: "começar", "pausar", "continuar", "pular", "repetir", "parar", "desligar microfone" e a resposta falada.
+
+## Aprender soma
+- Uma conta por vez, coluna por coluna, **da esquerda para a direita** (padrão do ábaco; dá para inverter nas opções).
+- Cada passo mostra a regra (direto, amigos do 5, amigos do 10) e quais contas mover. Clique nas contas do ábaco para fazer.
+- `espaço` mostra o passo animado · `z` refaz o passo · `n` nova conta.
 
 Progresso, recordes, histórico e opções ficam salvos no navegador (localStorage).

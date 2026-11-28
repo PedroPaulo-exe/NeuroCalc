@@ -38,6 +38,7 @@ header,nav,footer .keys{transition:opacity .25s}
 #abaco svg{width:100%;height:auto;display:block}
 .bd{fill:var(--sub);opacity:.55;transition:transform .18s ease,fill .18s,opacity .18s}
 .bd.on{fill:var(--main);opacity:1}
+.col{fill:transparent;transition:fill .2s}
 #inp{position:absolute;opacity:0;width:1px;height:1px;left:50%;top:40%;font-size:16px;border:0;padding:0}
 /* rodapé */
 footer{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;color:var(--sub)}
