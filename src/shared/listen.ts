@@ -47,7 +47,10 @@ export function createMic(o: {
   const w = window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor };
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
   const micEl = $('#mic'), micTxt = $('#micTxt');
+  const micLbl = micEl.children[1] as HTMLElement;
   let rec: SRInstance | null = null;
+  let paused = false, fileWarned = false;
+  const setLabel = () => { micLbl.textContent = paused ? 'microfone em pausa' : 'ouvindo'; micEl.classList.toggle('paused', paused); };
 
   function start() {
     if (!SR) { toast('Reconhecimento de voz não disponível neste navegador. Use o Chrome ou o Edge.'); o.setOn(false); return; }
@@ -67,16 +70,35 @@ export function createMic(o: {
           toast('O microfone foi bloqueado. Permita o acesso ao microfone nas configurações do site e tente de novo.');
         }
       };
-      // o Chrome encerra o reconhecimento depois de um silêncio: religa enquanto estiver ligado
-      r.onend = () => { if (o.isOn()) setTimeout(() => { try { r.start(); } catch { /* já ativo */ } }, 250); else micEl.hidden = true; };
+      // o Chrome encerra o reconhecimento depois de um silêncio: religa enquanto estiver ligado e não pausado
+      r.onend = () => {
+        if (!o.isOn()) { micEl.hidden = true; return; }
+        if (!paused) setTimeout(() => { if (o.isOn() && !paused) { try { r.start(); } catch { /* já ativo */ } } }, 250);
+      };
     }
-    o.setOn(true);
+    if (location.protocol === 'file:' && !fileWarned) {
+      fileWarned = true;
+      toast('Aberto como arquivo, o navegador pede o microfone toda vez. Use o site ou "npm run serve" para ele lembrar a permissão.');
+    }
+    o.setOn(true); paused = false; setLabel();
     micEl.hidden = false; micTxt.textContent = '';
     try { rec.start(); } catch { /* já ativo */ }
   }
   function stop() {
-    o.setOn(false); micEl.hidden = true;
+    o.setOn(false); paused = false; micEl.hidden = true;
     try { rec?.stop(); } catch { /* ok */ }
   }
-  return { start, stop, toggle: () => (o.isOn() ? stop() : start()) };
+  /** para de ouvir sem desligar a opção (ex.: tela de resultado); evita religar e pedir permissão à toa */
+  function pause() {
+    if (!o.isOn() || paused) return;
+    paused = true; setLabel(); micTxt.textContent = '';
+    try { rec?.stop(); } catch { /* ok */ }
+  }
+  /** volta a ouvir depois de pause() */
+  function resume() {
+    if (!o.isOn() || !paused || !rec) return;
+    paused = false; setLabel();
+    try { rec.start(); } catch { /* já ativo */ }
+  }
+  return { start, stop, pause, resume, toggle: () => (o.isOn() ? stop() : start()) };
 }

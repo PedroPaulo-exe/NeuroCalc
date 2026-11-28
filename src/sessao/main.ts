@@ -3,6 +3,7 @@ import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
 import { createMic, parseNum, strip } from '../shared/listen';
 import { OPS, SYM, type Op, type Problem, dayKey, fmt, fmtHTML, ri, sayP } from '../shared/math';
+import { GRADES, NONE, rank } from '../shared/grades';
 import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
 import { toast } from '../shared/toast';
@@ -73,20 +74,13 @@ function par(p: Problem): number {
   if (p.op === 'mul') return big ? 5 : 2.5;
   return big ? 6 : 3;
 }
-const GRADES = [
-  { g: 'SS', x: 1, acc: 100, what: 'nível de mestre' },
-  { g: 'S', x: 2, acc: 90, what: 'avançado (dan)' },
-  { g: 'A', x: 3.5, acc: 80, what: 'muito bom' },
-  { g: 'B', x: 6, acc: 70, what: 'bom' },
-  { g: 'C', x: 10, acc: 50, what: 'em progresso' },
-];
 function grade(rs: Result[], avgMs: number) {
   const base = rs.reduce((t, r) => t + par(r.p), 0) / rs.length;
   const acc = (rs.filter(r => r.ok).length / rs.length) * 100;
   const sec = avgMs / 1000;
   const scale = GRADES.map(t => ({ ...t, max: Math.round(base * t.x * 10) / 10 }));
   const hit = scale.find(t => sec <= t.max && acc >= t.acc);
-  return { g: hit ? hit.g : 'D', what: hit ? hit.what : 'continue treinando', scale };
+  return { g: hit ? hit.g : NONE.g, what: hit ? hit.what : NONE.what, scale };
 }
 // tempo de mestre esperado para as opções atuais (média das operações escolhidas)
 function cfgPar() {
@@ -255,8 +249,7 @@ function renderHist() {
   const graded = history.filter(h => h.g);
   const gc = ['SS', 'S', 'A', 'B', 'C', 'D'].map(g => ({ g, n: graded.filter(h => h.g === g).length }));
   const gmax = Math.max(1, ...gc.map(x => x.n));
-  const order = ['D', 'C', 'B', 'A', 'S', 'SS'];
-  const bestG = graded.length ? graded.reduce((b, h) => order.indexOf(h.g!) > order.indexOf(b) ? h.g! : b, 'D') : '—';
+    const bestG = graded.length ? graded.reduce((b, h) => rank(h.g!) > rank(b) ? h.g! : b, 'D') : '—';
   const rows = history.slice().reverse().slice(0, histMore).map(h => {
     const d = new Date(h.d);
     return `<tr><td>${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} <span class="dim">${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span></td>
@@ -307,6 +300,7 @@ function renderDesc() {
 // ---------- fluxo ----------
 function play() {
   primed = true;
+  mic.resume();
   clearTimeout(feedbackT);
   set = makeSet(); results = []; qi = 0;
   startQuestion();
@@ -370,11 +364,13 @@ function stopSession() {
   clearTimeout(feedbackT); hush();
   phase = 'idle';
   view('idle');
+  mic.pause();
   toast('sessão encerrada');
 }
 function finish() {
   phase = 'done';
   hush();
+  mic.pause();
   const ok = results.filter(r => r.ok).length;
   const ms = results.reduce((s, r) => s + r.ms, 0) / results.length;
   const nota = grade(results, ms);

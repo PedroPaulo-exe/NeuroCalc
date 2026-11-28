@@ -47,6 +47,8 @@ kbd{font:inherit;font-size:11px;background:var(--sub);color:var(--bg);border-rad
 #mic{display:flex;align-items:center;gap:8px;background:var(--alt);border-radius:20px;padding:6px 14px;font-size:13px;color:var(--text);max-width:100%}
 #mic .dot{width:9px;height:9px;border-radius:50%;background:var(--err);flex:none;animation:pulse 1.4s ease-in-out infinite}
 #micTxt{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mic.paused{color:var(--sub)}
+#mic.paused .dot{background:var(--sub);animation:none}
 @keyframes pulse{50%{opacity:.25}}
 details{max-width:640px;text-align:center}
 summary{cursor:pointer;padding:6px}

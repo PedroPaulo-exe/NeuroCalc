@@ -3,6 +3,7 @@ import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
 import { createMic, parseNum, strip } from '../shared/listen';
 import { OPS, type Op, type Problem, dayKey, fmt, fmtHTML, ri, sayP, sum } from '../shared/math';
+import { GRADES, NONE, rank } from '../shared/grades';
 import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
 import { toast } from '../shared/toast';
@@ -61,6 +62,30 @@ function make(op: Op): Problem {
 }
 const pickOp = (): Op => (cfg.mode === 'mix' ? OPS[ri(0, 3)] : cfg.mode);
 const fresh = () => make(pickOp());
+
+// ---------- níveis e pontuação ----------
+// tempo de um mestre por conta (s), já contando digitar a resposta
+function parOf(op: Op, digits: number, terms: number): number {
+  const i = Math.min(3, Math.max(1, digits)) - 1;
+  if (op === 'add' || op === 'sub') return [1.5, 2, 3][i] * (terms - 1);
+  if (op === 'mul') return [1.5, 2.5, 7][i];
+  return [1.5, 3, 5][i];
+}
+const parFor = (mode: Mode, digits: number, terms: number) =>
+  mode === 'mix' ? sum(OPS.map(o => parOf(o, digits, terms))) / OPS.length : parOf(mode, digits, terms);
+/** pontuação no ritmo de um mestre, com 100% de acertos */
+const MASTER = 600;
+/** contas por minuto × tempo de mestre: compara modos e níveis diferentes na mesma escala */
+const scoreOf = (cpm: number, acc: number, par: number) => Math.round((cpm * par * 10 * acc) / 100);
+const gradeOf = (score: number, acc: number) => GRADES.find(t => score >= MASTER / t.x && acc >= t.acc) ?? NONE;
+function nextGrade(g: string) {
+  const i = GRADES.findIndex(t => t.g === g);
+  if (i === 0) return null;
+  return i < 0 ? GRADES[GRADES.length - 1] : GRADES[i - 1];
+}
+interface Level { score: number; cpm: number; acc: number; g: string; tests: number; terms: number }
+const levels = store.get<Record<string, Level>>('niveis', {});
+const levelKey = (m: Mode, d: number) => `${m}|${d}`;
 
 // ---------- elementos e estado ----------
 const probEl = $('#prob'), ansEl = $('#ans'), nextEl = $('#next'), liveEl = $('#live');
@@ -161,7 +186,7 @@ function updateLive() {
   const main = cfg.lenType === 'time'
     ? String(Math.max(0, Math.ceil(cfg.time - elapsed() / 1000)))
     : `${entries.length}/${cfg.count}`;
-  liveEl.innerHTML = `<b>${main}</b>` + (running ? `<span>acertos ${ok} · erros ${bad}</span>` : `<span>${NAME[cfg.mode]} · ${cfg.digits} alg.${showTerms() ? ' · ' + cfg.terms + ' parcelas' : ''} — comece a digitar</span>`);
+  liveEl.innerHTML = `<b>${main}</b>` + (running ? `<span>acertos ${ok} · erros ${bad}</span>` : `<span>${NAME[cfg.mode]} · ${cfg.digits} alg.${showTerms() ? ' · ' + cfg.terms + ' parcelas' : ''} · ${levels[levelKey(cfg.mode, cfg.digits)] ? 'nível ' + levels[levelKey(cfg.mode, cfg.digits)].g : 'nível novo'} — comece a digitar</span>`);
 }
 function setTyped(v: string) {
   inp.value = v;
@@ -218,6 +243,7 @@ function answer(given: string) {
 const skip = () => { if (!finished && !locked) answer(''); };
 
 function restart() {
+  mic.resume();
   clearInterval(timer); clearTimeout(lockTimer);
   running = false; finished = false; locked = false; consumed = false; entries = [];
   queue = [fresh(), fresh(), fresh()];
@@ -234,6 +260,7 @@ function finish() {
   clearInterval(timer); clearTimeout(lockTimer); locked = false;
   document.body.classList.remove('typing');
   inp.blur();
+  mic.pause(); // sem teste rodando, não fica religando o microfone
   renderResults();
 }
 
@@ -247,15 +274,38 @@ function renderResults() {
   const avg = ok ? sum(good.map(e => e.ms)) / ok / 1000 : 0;
   const fastest = ok ? Math.min(...good.map(e => e.ms)) / 1000 : 0;
   const len = cfg.lenType === 'time' ? `${cfg.time}s` : `${cfg.count} contas`;
-  const key = `${cfg.mode}|${cfg.digits}|${showTerms() ? cfg.terms : 0}|${len}`;
-  const bests = store.get<Record<string, number>>('best', {});
-  const prev = bests[key] || 0;
-  const isBest = ok > 0 && cpm > prev;
-  if (isBest) { bests[key] = cpm; store.set('best', bests); }
 
+  // pontuação e nível
+  const score = n ? scoreOf(cpm, acc, parFor(cfg.mode, cfg.digits, cfg.terms)) : 0;
+  const gr = n ? gradeOf(score, acc) : NONE;
+  const key = levelKey(cfg.mode, cfg.digits);
+  const prev = levels[key];
+  const isBest = n > 0 && score > 0 && (!prev || rank(gr.g) > rank(prev.g) || (rank(gr.g) === rank(prev.g) && score > prev.score));
+  if (n > 0) {
+    const tests = (prev?.tests ?? 0) + 1;
+    levels[key] = isBest || !prev ? { score, cpm, acc, g: gr.g, tests, terms: cfg.terms } : { ...prev, tests };
+    store.set('niveis', levels);
+  }
+
+  // próximo nível
+  const nx = nextGrade(gr.g);
+  let nextHTML = '<p>Você chegou ao nível máximo neste modo. Tente mais algarismos!</p>';
+  if (nx) {
+    const need = Math.ceil(MASTER / nx.x);
+    const parts: string[] = [];
+    if (score < need) parts.push(`faltam <b>${need - score}</b> pontos`);
+    if (acc < nx.acc) parts.push(`precisão de <b>${nx.acc}%</b> (agora ${acc}%)`);
+    nextHTML = `<div class="nexthd"><span>próximo nível <b class="gl g-${nx.g}">${nx.g}</b> · ${nx.what}</span><span>${need} pts · ${nx.acc}%+</span></div>
+      <div class="meter"><i style="width:${Math.min(100, (score / need) * 100)}%"></i></div>
+      <p>${parts.join(' e ')}</p>`;
+  }
+
+  // gráfico de tempo por conta
   const maxMs = Math.max(1, ...entries.map(e => e.ms));
   const bars = entries.map(e => `<i class="${e.ok ? '' : 'x'}" style="height:${Math.max(2, (e.ms / maxMs) * 100)}%" title="${fmt(e.p)} = ${e.p.answer} · ${(e.ms / 1000).toFixed(1)}s"></i>`).join('');
   const misses = entries.filter(e => !e.ok);
+
+  // meta do dia e semana
   const t = todayDay(), s = streak();
   const wd = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   const ref = new Date();
@@ -265,41 +315,88 @@ function renderResults() {
     wkDays.push({ label: wd[d.getDay()], v: days[dayKey(d)]?.ok || 0, today: i === 0 });
   }
   const wmax = Math.max(cfg.goal, ...wkDays.map(d => d.v));
-  const week = wkDays.map(d => `<div class="${d.today ? 't' : ''}" title="${d.v} acertos"><i style="height:${Math.max(4, (d.v / wmax) * 52)}px"></i>${d.label}</div>`);
+  const week = wkDays.map(d => `<div class="${d.today ? 't' : ''}" title="${d.v} acertos"><i style="height:${Math.max(4, (d.v / wmax) * 52)}px"></i>${d.label}</div>`).join('');
 
   resEl.innerHTML = `
-    <div class="rtop">
-      <div class="big">
-        <div>cpm<b>${cpm.toFixed(1)}</b></div>
-        <div>prec<b>${acc}%</b></div>
-      </div>
+    <div class="hero">
+      <div class="badge g-${gr.g}" title="${gr.what}"><span>nível</span><b>${gr.g}</b><em>${gr.what}</em></div>
       <div>
-        <div class="chart" aria-label="tempo por conta">${bars || ''}</div>
-        <div class="cap"><span>tempo por conta (amarelo = certa, vermelho = errada)</span><span>${(maxMs / 1000).toFixed(1)}s máx.</span></div>
+        <div class="score"><span>pontuação</span><b id="scoreN">${score}</b>${isBest ? '<i class="new">novo recorde!</i>' : prev ? `<i>recorde ${prev.score}</i>` : ''}
+          <small>${NAME[cfg.mode]} · ${cfg.digits} alg.${showTerms() ? ` · ${cfg.terms} parcelas` : ''} · ${len} — ${MASTER} pontos = ritmo de mestre</small></div>
+        <div class="mini">
+          <div>cpm<b>${cpm.toFixed(1)}</b></div>
+          <div>precisão<b>${acc}%</b></div>
+          <div>acertos<b>${ok}/${n}</b></div>
+          <div>média<b>${avg.toFixed(2)}s</b></div>
+          <div>mais rápida<b>${ok ? fastest.toFixed(2) + 's' : '—'}</b></div>
+        </div>
+        <div class="next">${nextHTML}</div>
       </div>
     </div>
-    <div class="row">
-      <div>teste<b>${NAME[cfg.mode]} ${cfg.digits} alg.${showTerms() ? ` ${cfg.terms}p` : ''}</b></div>
-      <div>duração<b>${len}</b></div>
-      <div>acertos/erros<b>${ok}/${n - ok}</b></div>
-      <div>média<b>${avg.toFixed(2)}s</b></div>
-      <div>mais rápida<b>${fastest.toFixed(2)}s</b></div>
-      <div>recorde<b>${Math.max(prev, cpm).toFixed(1)}${isBest ? '<span class="new">novo!</span>' : ''}</b></div>
+    <div class="card chartc">
+      <h3><span>tempo por conta <em class="dim">· amarelo = certa, vermelho = errada</em></span><span>${(maxMs / 1000).toFixed(1)}s máx.</span></h3>
+      <div class="chart" aria-label="tempo por conta">${bars}</div>
+      ${misses.length ? `<div class="miss">revise:<ul>${misses.slice(0, 12).map(e => `<li>${fmt(e.p)} = ${e.p.answer} <em>(${e.given})</em></li>`).join('')}</ul></div>` : ''}
     </div>
-    ${misses.length ? `<div class="miss">revise:<ul>${misses.slice(0, 12).map(e => `<li>${fmt(e.p)} = ${e.p.answer} <em>(${e.given})</em></li>`).join('')}</ul></div>` : ''}
-    <div class="day">
-      <div>
+    <div class="cards">
+      <div class="card">
+        <h3><span>seus níveis</span><span>${levelsSummary()}</span></h3>
+        ${levelsGrid()}
+        <p class="tip">clique num nível para treinar nele</p>
+      </div>
+      <div class="card day">
         <h2>hoje: ${t.ok} de ${cfg.goal} acertos${t.ok >= cfg.goal ? ' — meta cumprida' : ''}</h2>
         <p>sequência de ${s} ${s === 1 ? 'dia' : 'dias'} · ${t.n} contas feitas hoje</p>
         <div class="meter"><i style="width:${Math.min(100, (t.ok / cfg.goal) * 100)}%"></i></div>
+        <div class="week">${week}</div>
       </div>
-      <div class="week">${week.join('')}</div>
     </div>
     <div class="acts"><button id="again">próximo teste <kbd>tab</kbd></button></div>`;
   testEl.hidden = true; resEl.hidden = false;
   $('#again').addEventListener('click', restart);
-  speak(`Fim. ${ok} acertos, ${acc} por cento de precisão.`);
+  countUp($('#scoreN'), score);
+  speak(n ? `Fim. ${score} pontos. Nível ${gr.g.split('').join(' ')}. ${acc} por cento de precisão.` : 'Fim. Nenhuma resposta.');
 }
+
+const MODE_SYM: Record<Mode, string> = { add: '+', sub: '−', mul: '×', div: '÷', mix: '?' };
+const MODES: Mode[] = ['add', 'sub', 'mul', 'div', 'mix'];
+function levelsGrid() {
+  let h = '<div class="levels"><span></span><span class="hd">1 alg.</span><span class="hd">2 alg.</span><span class="hd">3 alg.</span>';
+  for (const m of MODES) {
+    h += `<span class="lv-name">${MODE_SYM[m]} ${NAME[m]}</span>`;
+    for (const d of [1, 2, 3]) {
+      const L = levels[levelKey(m, d)];
+      const cur = m === cfg.mode && d === cfg.digits;
+      const tip = L ? `${NAME[m]} ${d} alg.: nível ${L.g}, recorde ${L.score} pontos (${L.cpm.toFixed(1)} cpm, ${L.acc}%), ${L.tests} ${L.tests === 1 ? 'teste' : 'testes'}` : `${NAME[m]} ${d} alg.: ainda sem teste`;
+      h += `<button class="lv ${L ? 'g-' + L.g : 'empty'}${cur ? ' cur' : ''}" data-m="${m}" data-d="${d}" title="${tip}">`
+        + (L ? `<b>${L.g}</b><span>${L.score} pts</span>` : '<b>—</b><span>novo</span>') + '</button>';
+    }
+  }
+  return h + '</div>';
+}
+function levelsSummary() {
+  const all = Object.values(levels);
+  if (!all.length) return '';
+  const best = all.reduce((b, l) => (rank(l.g) > rank(b) ? l.g : b), 'D');
+  return `${all.length} de 15 testados · melhor <b class="gl g-${best}">${best}</b>`;
+}
+function countUp(el: HTMLElement, to: number) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || to <= 0) return;
+  const t0 = performance.now(), dur = 700;
+  const step = (now: number) => {
+    const k = Math.min(1, (now - t0) / dur);
+    el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+resEl.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-m]');
+  if (!b) return;
+  cfg.mode = b.dataset.m as Mode; cfg.digits = Number(b.dataset.d);
+  saveCfg(); syncCfg(); restart();
+  toast(`${NAME[cfg.mode]} · ${cfg.digits} alg.`);
+});
 
 // ---------- opções ----------
 const showTerms = () => cfg.mode === 'add' || cfg.mode === 'sub' || cfg.mode === 'mix';
