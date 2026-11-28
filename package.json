@@ -1,11 +1,16 @@
 {
-  "name": "soroban-diario",
+  "name": "neurocalc",
   "version": "1.0.0",
   "private": true,
-  "description": "Treino diário de soroban com comandos de voz, no estilo Monkeytype",
+  "description": "Treino diário de cálculo mental com ábaco, com leitura das contas em voz alta e respostas por voz",
   "scripts": {
+    "typecheck": "tsc",
     "build": "tsc && node build.mjs",
     "serve": "npx serve dist"
   },
-  "devDependencies": { "typescript": "^5.6.0" }
+  "devDependencies": {
+    "@fontsource-variable/roboto-mono": "^5.3.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
 }

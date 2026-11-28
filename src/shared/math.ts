@@ -1,0 +1,18 @@
+export type Op = 'add' | 'sub' | 'mul' | 'div';
+export interface Problem { op: Op; terms: number[]; answer: number }
+
+export const OPS: Op[] = ['add', 'sub', 'mul', 'div'];
+export const SYM: Record<Op, string> = { add: '+', sub: '−', mul: '×', div: '÷' };
+const SAY: Record<Op, string> = { add: 'mais', sub: 'menos', mul: 'vezes', div: 'dividido por' };
+
+/** inteiro aleatório entre a e b (inclusive) */
+export const ri = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
+export const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
+
+export const fmt = (p: Problem) => p.terms.join(` ${SYM[p.op]} `);
+export const fmtHTML = (p: Problem) => p.terms.join(` <span class="op">${SYM[p.op]}</span> `);
+export const sayP = (p: Problem) => p.terms.join(` ${SAY[p.op]} `);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** chave AAAA-MM-DD no fuso local */
+export const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

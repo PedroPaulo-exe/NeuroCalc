@@ -3,41 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Soroban — sessão</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&display=swap">
-<style>
-/* VOICE: calmo e focado, uma prova curta: 10 contas, 40 segundos cada.
-   IDEA: o modo "sessão" do Monkeytype aplicado ao soroban, com play, pausa e placar.
-   PICTURE: um grande botão de play; durante a sessão, a conta gigante, o relógio e o soroban vivo.
-   COLOUR and TYPE: mesmo tema "serika dark" (grafite, amarelo-ouro, cinza) e Roboto Mono.
-   LAYOUT: opções no topo, palco central com barra de tempo e 10 marcadores, atalhos no rodapé. */
-:root{color-scheme:dark;--bg:#323437;--alt:#2c2e31;--main:#e2b714;--sub:#646669;--text:#d1d0c5;--err:#ca4754;--font:'Roboto Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 var(--font);overflow-x:clip}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:6px}
-button:focus-visible{outline:2px solid var(--main);outline-offset:2px}
-[hidden],body.in-hist nav{display:none!important}
-.wrap{max-width:1040px;margin:0 auto;min-height:100%;display:grid;grid-template-rows:auto auto 1fr auto;gap:18px;padding:24px max(4vw,16px)}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.logo{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:700;letter-spacing:-.5px}
-.logo svg{width:34px;height:34px}
-.logo small{display:block;font-size:11px;font-weight:400;color:var(--sub);letter-spacing:0;margin-top:-6px}
+<title>NeuroCalc — sessão</title>
+<meta name="description" content="Sessão de cálculo mental com ábaco: 10 questões, 40 segundos cada, com nota final e histórico.">
+<meta name="theme-color" content="#323437">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/roboto-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../shared/base.css">
+<style>body.in-hist nav{display:none!important}
 .pill{color:var(--sub);font-size:13px;padding:8px 10px}
 .pill b{color:var(--text);font-weight:500}
 button.pill{transition:color .12s,background .12s}
 button.pill:hover{color:var(--text);background:var(--alt)}
-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 4px;background:var(--alt);border-radius:8px;padding:4px 10px;font-size:13px;justify-self:center;max-width:100%}
-.g{display:flex;align-items:center;flex-wrap:wrap}
-.g button{color:var(--sub);padding:6px 7px;min-height:40px;transition:color .12s}
-.g button:hover{color:var(--text)}
-.g button.on{color:var(--main)}
-.g .lb{color:var(--sub);opacity:.7;padding:0 4px 0 2px}
-.g svg{width:14px;height:14px;vertical-align:-2px;margin-right:5px;fill:currentColor}
-.sep{width:4px;height:20px;border-radius:2px;background:var(--bg);margin:0 4px}
 body.running header,body.running nav,body.running footer .keys{opacity:0;pointer-events:none}
-header,nav,footer .keys{transition:opacity .25s}
 main{display:flex;flex-direction:column;justify-content:center;align-items:center}
 /* tela inicial */
 #idle{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
@@ -63,48 +40,21 @@ main{display:flex;flex-direction:column;justify-content:center;align-items:cente
 .bar{width:100%;height:6px;border-radius:3px;background:var(--alt);overflow:hidden;margin:6px 0 10px}
 .bar i{display:block;height:100%;background:var(--main);width:100%}
 .bar.low i{background:var(--err)}
-#stage{position:relative;width:100%;display:flex;flex-direction:column;align-items:center;cursor:text;padding:8px 0;border-radius:10px}
 #stage.blur>*:not(.focus),#stage.paused>*:not(.pz){filter:blur(10px);opacity:.35}
 .focus,.pz{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:var(--text);font-size:15px;z-index:2;text-align:center;padding:16px}
 #stage.blur:not(.paused) .focus{display:flex}
 #stage.paused .pz{display:flex}
 .pz b{font-size:26px;font-weight:500;color:var(--main)}
-#prob{font-size:clamp(38px,8vw,76px);line-height:1.1;text-align:center;font-weight:500;letter-spacing:1px;overflow-wrap:anywhere}
-#prob .op{color:var(--sub)}
-#ans{font-size:clamp(38px,8vw,76px);line-height:1.15;color:var(--main);min-height:1.2em;display:flex;align-items:center;gap:2px;font-weight:500}
-#ans .eq{color:var(--sub);margin-right:.35em}
-#ans.bad{color:var(--err)}
-#ans s{color:var(--err);opacity:.7;margin-right:.4em;font-size:.6em}
-#ans .fix{color:var(--err)}
 #ans.ok{animation:pop .25s}
 #msg{min-height:24px;color:var(--err);font-size:15px}
 #msg.good{color:var(--main)}
-.caret{display:inline-block;width:3px;height:.9em;background:var(--main);border-radius:2px;animation:blink 1s step-end infinite}
-@keyframes blink{50%{opacity:0}}
 @keyframes pop{50%{transform:scale(1.07)}}
 #abaco{width:min(360px,90%);margin-top:6px}
-#abaco svg{width:100%;height:auto;display:block}
-.bd{fill:var(--sub);opacity:.55;transition:transform .18s ease,fill .18s,opacity .18s}
-.bd.on{fill:var(--main);opacity:1}
-#inp{position:absolute;opacity:0;width:1px;height:1px;left:50%;top:40%;font-size:16px;border:0;padding:0}
 .ctl{display:flex;gap:8px;margin-top:14px}
 .ctl button{display:flex;align-items:center;gap:8px;color:var(--sub);background:var(--alt);padding:10px 16px;min-height:44px;font-size:14px}
 .ctl button:hover{color:var(--bg);background:var(--text)}
 .ctl svg{width:16px;height:16px;fill:currentColor}
-footer{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;color:var(--sub)}
-.keys{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px}
-kbd{font:inherit;font-size:11px;background:var(--sub);color:var(--bg);border-radius:3px;padding:1px 5px}
-#mic{display:flex;align-items:center;gap:8px;background:var(--alt);border-radius:20px;padding:6px 14px;font-size:13px;max-width:100%}
-#mic .dot{width:9px;height:9px;border-radius:50%;background:var(--err);flex:none;animation:pulse 1.4s ease-in-out infinite}
-#micTxt{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@keyframes pulse{50%{opacity:.25}}
-details{max-width:640px;text-align:center}
-summary{cursor:pointer;padding:6px}
-summary:hover{color:var(--text)}
-details p{margin:6px 0;line-height:1.7}
-details code{color:var(--text);background:var(--alt);padding:1px 6px;border-radius:4px}
 /* resultado */
-#res{width:100%}
 .rtop{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:36px;align-items:center}
 .grade{color:var(--sub);font-size:22px;line-height:1;text-align:center;padding:0 8px}
 .grade b{display:block;font-size:clamp(64px,11vw,110px);font-weight:500;line-height:1;margin:8px 0 6px;color:var(--text)}
@@ -120,8 +70,6 @@ details code{color:var(--text);background:var(--alt);padding:1px 6px;border-radi
 .big b{display:block;color:var(--main);font-size:clamp(64px,11vw,110px);font-weight:500;line-height:1;margin:8px 0 6px}
 .big span{font-size:16px}
 .row{display:flex;flex-wrap:wrap;gap:14px 34px}
-.row div{color:var(--sub);font-size:14px}
-.row b{display:block;color:var(--main);font-size:26px;font-weight:500;white-space:nowrap}
 .list{margin-top:26px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px;font-size:14px}
 .list div{display:flex;gap:10px;align-items:baseline;padding:6px 10px;border-radius:6px;background:var(--alt)}
 .list .n{color:var(--sub);width:1.6em;flex:none}
@@ -191,31 +139,27 @@ details code{color:var(--text);background:var(--alt);padding:1px 6px;border-radi
 .tacts .danger{margin-left:auto}
 .acts #seeHist{background:var(--alt);color:var(--sub)}
 .acts #seeHist:hover{background:var(--text);color:var(--bg)}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--alt);color:var(--text);border-left:3px solid var(--main);padding:12px 16px;border-radius:6px;font-size:13px;max-width:min(520px,92vw);box-shadow:0 6px 24px #0006;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
-#toast.show{opacity:1}
 @media (max-width:600px){
-  .wrap{padding:16px 12px;gap:12px}
-  .logo{font-size:22px}
-  .sep{display:none}
   .dots{order:3;width:100%;justify-content:center}
   .dots i{width:12px;height:12px}
   .rtop,.hist,.hgrid{grid-template-columns:minmax(0,1fr)}
   .heat{grid-template-rows:repeat(7,10px);grid-auto-columns:10px;gap:3px}
   .heat i{width:10px;height:10px}
-  .keys{display:none}
   .ctl button span{display:none}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="logo">
-      <svg viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="3" width="30" height="28" rx="4" fill="none" stroke="#646669" stroke-width="2.5"/><rect x="2" y="11" width="30" height="2.5" fill="#646669"/><g fill="#e2b714"><ellipse cx="10" cy="15.5" rx="4.5" ry="2.4"/><ellipse cx="17" cy="8" rx="4.5" ry="2.4"/><ellipse cx="24" cy="15.5" rx="4.5" ry="2.4"/><ellipse cx="24" cy="20.5" rx="4.5" ry="2.4"/></g><g fill="#646669"><ellipse cx="10" cy="27" rx="4.5" ry="2.4"/><ellipse cx="17" cy="27" rx="4.5" ry="2.4"/></g></svg>
-      <div>soroban<small>sessão · 10 questões · 40 s</small></div>
+    <a class="logo" href="./">
+      <!-- @include ../shared/logo.svg -->
+      <div>neurocalc<small>sessão · 10 questões · 40 s</small></div>
+    </a>
+    <div class="hright">
+      <button class="pill" id="avg" title="Abrir histórico (h)"></button>
+      <a class="page" href="../treino/">treino livre →</a>
     </div>
-    <button class="pill" id="avg" title="Abrir histórico (h)"></button>
   </header>
 
   <nav id="cfg" aria-label="Opções da sessão">
@@ -248,7 +192,7 @@ details code{color:var(--text);background:var(--alt);padding:1px 6px;border-radi
       <div class="scale idle" id="idleScale" aria-label="notas para as opções atuais"></div>
       <details class="how">
         <summary>como funciona a nota</summary>
-        <p>A nota compara o seu <b>tempo médio por conta</b> com o tempo de um mestre de soroban (nível dan), e exige uma taxa mínima de acertos. Conta com tempo esgotado vale 40 s.</p>
+        <p>A nota compara o seu <b>tempo médio por conta</b> com o tempo de um mestre de cálculo com ábaco (nível dan), e exige uma taxa mínima de acertos. Conta com tempo esgotado vale 40 s.</p>
         <table>
           <thead><tr><th>nota</th><th>tempo médio</th><th>acertos</th><th></th></tr></thead>
           <tbody>
@@ -309,6 +253,6 @@ details code{color:var(--text);background:var(--alt);padding:1px 6px;border-radi
   </footer>
 </div>
 <div id="toast" role="status"></div>
-<script src="sessao.js"></script>
+<script type="module" src="./main.ts"></script>
 </body>
 </html>
