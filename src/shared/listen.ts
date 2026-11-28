@@ -33,6 +33,7 @@ interface SRInstance {
   lang: string; continuous: boolean; interimResults: boolean; maxAlternatives: number;
   onresult: ((e: SREvent) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
+  onstart: (() => void) | null;
   onend: (() => void) | null;
   start(): void; stop(): void;
 }
@@ -49,7 +50,9 @@ export function createMic(o: {
   const micEl = $('#mic'), micTxt = $('#micTxt');
   const micLbl = micEl.children[1] as HTMLElement;
   let rec: SRInstance | null = null;
-  let paused = false, fileWarned = false;
+  let paused = false, live = false, fileWarned = false;
+  // live = o navegador está ouvindo agora. Cada rec.start() pode mostrar o pedido de permissão
+  // (sempre, quando a página é aberta como arquivo), então só religamos quando é preciso.
   const setLabel = () => { micLbl.textContent = paused ? 'microfone em pausa' : 'ouvindo'; micEl.classList.toggle('paused', paused); };
 
   function start() {
@@ -58,6 +61,7 @@ export function createMic(o: {
       const r = rec = new SR();
       r.lang = 'pt-BR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
       r.onresult = e => {
+        if (paused) return; // em pausa: continua ligado, mas ignora o que ouve
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const text = String(e.results[i][0].transcript);
           micTxt.textContent = '“' + text.trim() + '”';
@@ -71,9 +75,11 @@ export function createMic(o: {
         }
       };
       // o Chrome encerra o reconhecimento depois de um silêncio: religa enquanto estiver ligado e não pausado
+      r.onstart = () => { live = true; };
       r.onend = () => {
+        live = false;
         if (!o.isOn()) { micEl.hidden = true; return; }
-        if (!paused) setTimeout(() => { if (o.isOn() && !paused) { try { r.start(); } catch { /* já ativo */ } } }, 250);
+        if (!paused) setTimeout(listen, 250); // em pausa, só religa no resume()
       };
     }
     if (location.protocol === 'file:' && !fileWarned) {
@@ -82,23 +88,26 @@ export function createMic(o: {
     }
     o.setOn(true); paused = false; setLabel();
     micEl.hidden = false; micTxt.textContent = '';
-    try { rec.start(); } catch { /* já ativo */ }
+    listen();
+  }
+  function listen() {
+    if (!rec || live || !o.isOn() || paused) return;
+    try { rec.start(); live = true; } catch { /* já ativo */ }
   }
   function stop() {
     o.setOn(false); paused = false; micEl.hidden = true;
     try { rec?.stop(); } catch { /* ok */ }
   }
-  /** para de ouvir sem desligar a opção (ex.: tela de resultado); evita religar e pedir permissão à toa */
+  /** ignora a voz sem desligar o microfone (ex.: tela de resultado); se o navegador encerrar, não religa */
   function pause() {
     if (!o.isOn() || paused) return;
     paused = true; setLabel(); micTxt.textContent = '';
-    try { rec?.stop(); } catch { /* ok */ }
   }
-  /** volta a ouvir depois de pause() */
+  /** volta a usar a voz; só religa o microfone se o navegador o tiver encerrado durante a pausa */
   function resume() {
-    if (!o.isOn() || !paused || !rec) return;
+    if (!o.isOn() || !paused) return;
     paused = false; setLabel();
-    try { rec.start(); } catch { /* já ativo */ }
+    listen();
   }
   return { start, stop, pause, resume, toggle: () => (o.isOn() ? stop() : start()) };
 }
