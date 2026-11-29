@@ -36,6 +36,20 @@ main{display:flex;flex-direction:column;justify-content:center;align-items:cente
 .miss ul{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px 22px}
 .miss li{color:var(--text)}
 .miss em{color:var(--err);font-style:normal}
+/* tabela de níveis */
+.lvt{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;text-align:left}
+.lvt th{font-weight:400;color:var(--sub);font-size:12px;padding:4px 10px}
+.lvt td{padding:6px 10px;border-top:1px solid var(--bg);color:var(--text);white-space:nowrap}
+.lvt .r{text-align:right}
+.lvt .dim{color:var(--sub);font-size:12px}
+.lvt tr.on td{background:rgba(226,183,20,.09)}
+.lvt tr.on td:first-child{box-shadow:inset 3px 0 0 var(--main)}
+.lvnote{margin:8px 0 0;font-size:12px;color:var(--sub);text-align:left;line-height:1.6}
+.lvnote b{color:var(--text);font-weight:500}
+.lvdetails{max-width:720px;width:100%}
+.lvdetails .lvt td{border-top-color:var(--alt)}
+.lvcard{margin-top:24px}
+.lvwrap{overflow-x:auto}
 /* resultado */
 .voicewin{display:flex;align-items:center;gap:10px;margin:0 auto 22px;width:max-content;max-width:100%;background:var(--alt);border-radius:22px;padding:8px 16px;font-size:14px;color:var(--sub);flex-wrap:wrap;justify-content:center}
 .voicewin b{color:var(--main);font-weight:500}
@@ -130,12 +144,12 @@ main{display:flex;flex-direction:column;justify-content:center;align-items:cente
   </header>
 
   <nav id="cfg" aria-label="Opções do treino">
-    <div class="g" data-k="mode">
-      <button data-v="add">+ soma</button>
-      <button data-v="sub">− subtração</button>
-      <button data-v="mul">× multiplicação</button>
-      <button data-v="div">÷ divisão</button>
-      <button data-v="mix">? aleatório</button>
+    <div class="g" data-k="ops" title="Escolha uma ou mais operações">
+      <button data-op="add">+ soma</button>
+      <button data-op="sub">− subtração</button>
+      <button data-op="mul">× multiplicação</button>
+      <button data-op="div">÷ divisão</button>
+      <button data-all="1" title="Todas as operações misturadas">todas</button>
     </div>
     <i class="sep"></i>
     <div class="g" data-k="digits"><span class="lb">algarismos</span><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
@@ -176,11 +190,15 @@ main{display:flex;flex-direction:column;justify-content:center;align-items:cente
       <span><kbd>esc</kbd> pular</span>
       <span><kbd>ctrl</kbd> + <kbd>m</kbd> microfone</span>
     </div>
+    <details class="keys lvdetails">
+      <summary>quanto preciso para subir de nível?</summary>
+      <div id="lvTable"></div>
+    </details>
     <details class="keys">
       <summary>comandos de voz</summary>
       <p>diga a resposta: <code>cinquenta e sete</code> ou <code>57</code></p>
       <p><code>repetir</code> reinicia o teste · <code>próximo</code> pula · <code>ler a conta</code> lê de novo · <code>parar</code> desliga</p>
-      <p><code>soma</code> <code>subtração</code> <code>multiplicação</code> <code>divisão</code> <code>aleatório</code></p>
+      <p><code>soma</code> <code>subtração</code> <code>multiplicação</code> <code>divisão</code> <code>soma e subtração</code> <code>todas</code></p>
       <p><code>um / dois / três algarismos</code> &nbsp; <code>tempo</code> <code>contas</code></p>
     </details>
   </footer>

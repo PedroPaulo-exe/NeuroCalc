@@ -8,20 +8,35 @@ import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
 import { toast } from '../shared/toast';
 
-type Mode = Op | 'mix';
 interface Config {
-  mode: Mode; digits: number; terms: number;
+  ops: Op[]; digits: number; terms: number;
   lenType: 'time' | 'count'; time: number; count: number;
   speak: boolean; listen: boolean; sound: boolean; goal: number;
 }
 interface Entry { p: Problem; ok: boolean; ms: number; given: string }
 interface Day { n: number; ok: number }
 
-const NAME: Record<Mode, string> = { add: 'soma', sub: 'subtração', mul: 'multiplicação', div: 'divisão', mix: 'aleatório' };
+const NAME: Record<Op, string> = { add: 'soma', sub: 'subtração', mul: 'multiplicação', div: 'divisão' };
+const SYM_OP: Record<Op, string> = { add: '+', sub: '−', mul: '×', div: '÷' };
 
-const defaults: Config = { mode: 'add', digits: 2, terms: 2, lenType: 'time', time: 60, count: 25, speak: true, listen: false, sound: true, goal: 50 };
-const cfg: Config = { ...defaults, ...store.get<Partial<Config>>('cfg', {}) };
+const defaults: Config = { ops: ['add'], digits: 2, terms: 2, lenType: 'time', time: 60, count: 25, speak: true, listen: false, sound: true, goal: 50 };
+const stored = store.get<Partial<Config> & { mode?: string }>('cfg', {});
+const cfg: Config = { ...defaults, ...stored };
+// versões antigas guardavam uma operação só em "mode" ('mix' = todas)
+if (!Array.isArray(stored.ops) || !stored.ops.length) {
+  cfg.ops = stored.mode === 'mix' ? [...OPS] : OPS.includes(stored.mode as Op) ? [stored.mode as Op] : ['add'];
+}
+cfg.ops = OPS.filter(o => cfg.ops.includes(o)); // sem repetição, sempre na mesma ordem
+Reflect.deleteProperty(cfg, 'mode');
 const saveCfg = () => store.set('cfg', cfg);
+
+/** "soma e subtração", "todas as operações"… */
+const opsName = (ops: Op[]) => {
+  if (ops.length === OPS.length) return 'todas as operações';
+  const n = ops.map(o => NAME[o]);
+  return n.length === 1 ? n[0] : `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
+};
+const opsSym = (ops: Op[]) => ops.map(o => SYM_OP[o]).join(' ');
 
 // ---------- contas ----------
 const lo = (n: number) => (n === 1 ? 1 : 10 ** (n - 1));
@@ -60,7 +75,7 @@ function make(op: Op): Problem {
   }
   return { op, terms: [8, 2], answer: 4 };
 }
-const pickOp = (): Op => (cfg.mode === 'mix' ? OPS[ri(0, 3)] : cfg.mode);
+const pickOp = (): Op => cfg.ops[ri(0, cfg.ops.length - 1)];
 const fresh = () => make(pickOp());
 
 // ---------- níveis e pontuação ----------
@@ -71,8 +86,8 @@ function parOf(op: Op, digits: number, terms: number): number {
   if (op === 'mul') return [1.5, 2.5, 7][i];
   return [1.5, 3, 5][i];
 }
-const parFor = (mode: Mode, digits: number, terms: number) =>
-  mode === 'mix' ? sum(OPS.map(o => parOf(o, digits, terms))) / OPS.length : parOf(mode, digits, terms);
+/** tempo de mestre médio para as operações escolhidas */
+const parFor = (ops: Op[], digits: number, terms: number) => sum(ops.map(o => parOf(o, digits, terms))) / ops.length;
 /** pontuação no ritmo de um mestre, com 100% de acertos */
 const MASTER = 600;
 /** contas por minuto × tempo de mestre: compara modos e níveis diferentes na mesma escala */
@@ -85,7 +100,27 @@ function nextGrade(g: string) {
 }
 interface Level { score: number; cpm: number; acc: number; g: string; tests: number; terms: number }
 const levels = store.get<Record<string, Level>>('niveis', {});
-const levelKey = (m: Mode, d: number) => `${m}|${d}`;
+const levelKey = (ops: Op[], d: number) => `${ops.join('+')}|${d}`;
+for (const k of Object.keys(levels)) { // "mix" das versões antigas = todas as operações
+  if (k.startsWith('mix|')) { levels[`${OPS.join('+')}|${k.slice(4)}`] ??= levels[k]; delete levels[k]; store.set('niveis', levels); }
+}
+
+/** tabela: quanto é preciso, nas opções atuais, para cada nível */
+const fmt1 = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+function levelTableHTML(score?: number, g?: string) {
+  const par = parFor(cfg.ops, cfg.digits, cfg.terms);
+  const rows = GRADES.map(t => {
+    const need = Math.ceil(MASTER / t.x);
+    const cpm = need / (par * 10); // contas certas por minuto, com 100% de acerto
+    return `<tr class="${g === t.g ? 'on' : ''}"><td><b class="gl g-${t.g}">${t.g}</b> <span class="dim">${t.what}</span></td>`
+      + `<td class="r">${need}</td><td class="r">${fmt1(cpm)}</td><td class="r">${fmt1(60 / cpm)} s</td><td class="r">${t.acc}%</td></tr>`;
+  }).join('');
+  const low = Math.ceil(MASTER / GRADES[GRADES.length - 1].x);
+  return `<div class="lvwrap"><table class="lvt"><thead><tr><th>nível</th><th class="r">pontos</th><th class="r">contas por minuto</th><th class="r">tempo por conta</th><th class="r">acertos mín.</th></tr></thead>
+    <tbody>${rows}<tr class="${g === 'D' ? 'on' : ''}"><td><b class="gl g-D">D</b> <span class="dim">continue treinando</span></td><td class="r">&lt; ${low}</td><td class="r" colspan="3"><span class="dim">abaixo disso</span></td></tr></tbody></table></div>
+    <p class="lvnote">${opsName(cfg.ops)} · ${cfg.digits} alg.${showTerms() ? ` · ${cfg.terms} parcelas` : ''}. Velocidade com 100% de acerto: errando, a pontuação cai na mesma proporção`
+    + ` (com 90% de acerto, precisa ir cerca de 11% mais rápido).${score !== undefined ? ` Sua pontuação: <b>${score}</b>.` : ''}</p>`;
+}
 
 // ---------- elementos e estado ----------
 const probEl = $('#prob'), ansEl = $('#ans'), nextEl = $('#next'), liveEl = $('#live');
@@ -136,19 +171,19 @@ function speak(text: string, force = false) {
   voice.say(text);
 }
 
+const OP_WORDS: Record<Op, RegExp> = { add: /\b(soma|somar|adicao)\b/, sub: /subtra/, mul: /multiplica/, div: /divis|dividir/ };
 const RESTART = /repet|reinici|recomec|novo teste|comecar|de novo|jogar/;
 function command(raw: string): boolean {
   const t = strip(raw);
-  const setMode = (m: Mode) => { cfg.mode = m; saveCfg(); syncCfg(); restart(); toast(`modo: ${NAME[m]}`); };
+  const setOps = (ops: Op[]) => { cfg.ops = ops; saveCfg(); syncCfg(); restart(); toast(opsName(ops)); };
   if (/\b(parar|desligar|pare)\b/.test(t)) { mic.stop(); toast('microfone desligado'); return true; }
   if (/proxim|pular|passa/.test(t)) { if (!finished) skip(); else replay(); return true; }
   if (RESTART.test(t)) { replay(); return true; }
   if (/\b(ler|leia|le)\b|outra vez/.test(t)) { speak(sayP(cur), true); return true; }
-  if (/\b(soma|somar|adicao)\b/.test(t)) { setMode('add'); return true; }
-  if (/subtra/.test(t)) { setMode('sub'); return true; }
-  if (/multiplica/.test(t)) { setMode('mul'); return true; }
-  if (/divis|dividir/.test(t)) { setMode('div'); return true; }
-  if (/aleat|mistur/.test(t)) { setMode('mix'); return true; }
+  if (/aleat|mistur|\btodas\b/.test(t)) { setOps([...OPS]); return true; }
+  // pode falar mais de uma: "soma e subtração"
+  const said = OPS.filter(o => OP_WORDS[o].test(t));
+  if (said.length) { setOps(said); return true; }
   const dg = t.match(/\b(um|1|dois|2|tres|3) algarismos?\b/);
   if (dg) { cfg.digits = ({ um: 1, dois: 2, tres: 3 } as Record<string, number>)[dg[1]] || Number(dg[1]); saveCfg(); syncCfg(); restart(); toast(`${cfg.digits} algarismo${cfg.digits > 1 ? 's' : ''}`); return true; }
   if (/\btempo\b/.test(t)) { cfg.lenType = 'time'; saveCfg(); syncCfg(); restart(); return true; }
@@ -190,7 +225,7 @@ function updateLive() {
   const main = cfg.lenType === 'time'
     ? String(Math.max(0, Math.ceil(cfg.time - elapsed() / 1000)))
     : `${entries.length}/${cfg.count}`;
-  liveEl.innerHTML = `<b>${main}</b>` + (running ? `<span>acertos ${ok} · erros ${bad}</span>` : `<span>${NAME[cfg.mode]} · ${cfg.digits} alg.${showTerms() ? ' · ' + cfg.terms + ' parcelas' : ''} · ${levels[levelKey(cfg.mode, cfg.digits)] ? 'nível ' + levels[levelKey(cfg.mode, cfg.digits)].g : 'nível novo'} — comece a digitar</span>`);
+  liveEl.innerHTML = `<b>${main}</b>` + (running ? `<span>acertos ${ok} · erros ${bad}</span>` : `<span>${opsName(cfg.ops)} · ${cfg.digits} alg.${showTerms() ? ' · ' + cfg.terms + ' parcelas' : ''} · ${levels[levelKey(cfg.ops, cfg.digits)] ? 'nível ' + levels[levelKey(cfg.ops, cfg.digits)].g : 'nível novo'} — comece a digitar</span>`);
 }
 function setTyped(v: string) {
   inp.value = v;
@@ -319,9 +354,9 @@ function renderResults() {
   const len = cfg.lenType === 'time' ? `${cfg.time}s` : `${cfg.count} contas`;
 
   // pontuação e nível
-  const score = n ? scoreOf(cpm, acc, parFor(cfg.mode, cfg.digits, cfg.terms)) : 0;
+  const score = n ? scoreOf(cpm, acc, parFor(cfg.ops, cfg.digits, cfg.terms)) : 0;
   const gr = n ? gradeOf(score, acc) : NONE;
-  const key = levelKey(cfg.mode, cfg.digits);
+  const key = levelKey(cfg.ops, cfg.digits);
   const prev = levels[key];
   const isBest = n > 0 && score > 0 && (!prev || rank(gr.g) > rank(prev.g) || (rank(gr.g) === rank(prev.g) && score > prev.score));
   if (n > 0) {
@@ -366,7 +401,7 @@ function renderResults() {
       <div class="badge g-${gr.g}" title="${gr.what}"><span>nível</span><b>${gr.g}</b><em>${gr.what}</em></div>
       <div>
         <div class="score"><span>pontuação</span><b id="scoreN">${score}</b>${isBest ? '<i class="new">novo recorde!</i>' : prev ? `<i>recorde ${prev.score}</i>` : ''}
-          <small>${NAME[cfg.mode]} · ${cfg.digits} alg.${showTerms() ? ` · ${cfg.terms} parcelas` : ''} · ${len} — ${MASTER} pontos = ritmo de mestre</small></div>
+          <small>${opsName(cfg.ops)} · ${cfg.digits} alg.${showTerms() ? ` · ${cfg.terms} parcelas` : ''} · ${len} — ${MASTER} pontos = ritmo de mestre</small></div>
         <div class="mini">
           <div>cpm<b>${cpm.toFixed(1)}</b></div>
           <div>precisão<b>${acc}%</b></div>
@@ -376,6 +411,10 @@ function renderResults() {
         </div>
         <div class="next">${nextHTML}</div>
       </div>
+    </div>
+    <div class="card lvcard">
+      <h3><span>quanto preciso para cada nível</span><span>${opsSym(cfg.ops)} · ${cfg.digits} alg.</span></h3>
+      ${levelTableHTML(n ? score : undefined, n ? gr.g : undefined)}
     </div>
     <div class="card chartc">
       <h3><span>tempo por conta <em class="dim">· amarelo = certa, vermelho = errada</em></span><span>${(maxMs / 1000).toFixed(1)}s máx.</span></h3>
@@ -402,16 +441,24 @@ function renderResults() {
   speak(n ? `Fim. ${score} pontos. Nível ${gr.g.split('').join(' ')}. ${acc} por cento de precisão.` : 'Fim. Nenhuma resposta.');
 }
 
-const MODE_SYM: Record<Mode, string> = { add: '+', sub: '−', mul: '×', div: '÷', mix: '?' };
-const MODES: Mode[] = ['add', 'sub', 'mul', 'div', 'mix'];
+function levelRows(): Op[][] {
+  const rows = OPS.map(o => [o]);
+  const keys = new Set(rows.map(r => r.join('+')));
+  const add = (ops: Op[]) => { const k = ops.join('+'); if (!keys.has(k)) { keys.add(k); rows.push(ops); } };
+  for (const k of Object.keys(levels)) add(k.split('|')[0].split('+') as Op[]);
+  add(cfg.ops);
+  return rows;
+}
 function levelsGrid() {
   let h = '<div class="levels"><span></span><span class="hd">1 alg.</span><span class="hd">2 alg.</span><span class="hd">3 alg.</span>';
-  for (const m of MODES) {
-    h += `<span class="lv-name">${MODE_SYM[m]} ${NAME[m]}</span>`;
+  const curKey = cfg.ops.join('+');
+  for (const ops of levelRows()) {
+    const m = ops.join('+');
+    h += `<span class="lv-name" title="${opsName(ops)}">${ops.length === 1 ? `${SYM_OP[ops[0]]} ${NAME[ops[0]]}` : ops.length === OPS.length ? '+ − × ÷ todas' : opsSym(ops)}</span>`;
     for (const d of [1, 2, 3]) {
-      const L = levels[levelKey(m, d)];
-      const cur = m === cfg.mode && d === cfg.digits;
-      const tip = L ? `${NAME[m]} ${d} alg.: nível ${L.g}, recorde ${L.score} pontos (${L.cpm.toFixed(1)} cpm, ${L.acc}%), ${L.tests} ${L.tests === 1 ? 'teste' : 'testes'}` : `${NAME[m]} ${d} alg.: ainda sem teste`;
+      const L = levels[levelKey(ops, d)];
+      const cur = m === curKey && d === cfg.digits;
+      const tip = L ? `${opsName(ops)} ${d} alg.: nível ${L.g}, recorde ${L.score} pontos (${L.cpm.toFixed(1)} cpm, ${L.acc}%), ${L.tests} ${L.tests === 1 ? 'teste' : 'testes'}` : `${opsName(ops)} ${d} alg.: ainda sem teste`;
       h += `<button class="lv ${L ? 'g-' + L.g : 'empty'}${cur ? ' cur' : ''}" data-m="${m}" data-d="${d}" title="${tip}">`
         + (L ? `<b>${L.g}</b><span>${L.score} pts</span>` : '<b>—</b><span>novo</span>') + '</button>';
     }
@@ -422,7 +469,7 @@ function levelsSummary() {
   const all = Object.values(levels);
   if (!all.length) return '';
   const best = all.reduce((b, l) => (rank(l.g) > rank(b) ? l.g : b), 'D');
-  return `${all.length} de 15 testados · melhor <b class="gl g-${best}">${best}</b>`;
+  return `${all.length} ${all.length === 1 ? 'testado' : 'testados'} · melhor <b class="gl g-${best}">${best}</b>`;
 }
 function countUp(el: HTMLElement, to: number) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || to <= 0) return;
@@ -437,18 +484,20 @@ function countUp(el: HTMLElement, to: number) {
 resEl.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-m]');
   if (!b) return;
-  cfg.mode = b.dataset.m as Mode; cfg.digits = Number(b.dataset.d);
+  cfg.ops = b.dataset.m!.split('+') as Op[]; cfg.digits = Number(b.dataset.d);
   saveCfg(); syncCfg(); replay();
-  toast(`${NAME[cfg.mode]} · ${cfg.digits} alg.`);
+  toast(`${opsName(cfg.ops)} · ${cfg.digits} alg.`);
 });
 
 // ---------- opções ----------
-const showTerms = () => cfg.mode === 'add' || cfg.mode === 'sub' || cfg.mode === 'mix';
+const showTerms = () => cfg.ops.includes('add') || cfg.ops.includes('sub');
 function syncCfg() {
   nav.querySelectorAll<HTMLElement>('.g').forEach(g => {
     const k = g.dataset.k as keyof Config | 'toggles';
     g.querySelectorAll<HTMLButtonElement>('button').forEach(b => {
-      const on = k === 'toggles' ? Boolean(cfg[b.dataset.t as 'speak' | 'listen' | 'sound']) : String(cfg[k as keyof Config]) === b.dataset.v;
+      const on = k === 'toggles' ? Boolean(cfg[b.dataset.t as 'speak' | 'listen' | 'sound'])
+        : k === 'ops' ? (b.dataset.all ? cfg.ops.length === OPS.length : cfg.ops.includes(b.dataset.op as Op))
+        : String(cfg[k as keyof Config]) === b.dataset.v;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
@@ -456,6 +505,7 @@ function syncCfg() {
   $('#termsG').hidden = $('#termsSep').hidden = !showTerms();
   $('#timeG').hidden = cfg.lenType !== 'time';
   $('#countG').hidden = cfg.lenType !== 'count';
+  $('#lvTable').innerHTML = levelTableHTML();
 }
 nav.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest('button');
@@ -475,6 +525,17 @@ nav.addEventListener('click', e => {
       if (cfg.speak) { toast('leitura ligada'); speak(sayP(cur)); } else { voice.hush(); toast('leitura desligada'); }
     }
     focus();
+    return;
+  }
+  if (k === 'ops') {
+    if (b.dataset.all) cfg.ops = [...OPS];
+    else {
+      const op = b.dataset.op as Op;
+      if (!cfg.ops.includes(op)) cfg.ops = OPS.filter(o => o === op || cfg.ops.includes(o));
+      else if (cfg.ops.length > 1) cfg.ops = cfg.ops.filter(o => o !== op);
+      else { toast('deixe pelo menos uma operação'); return; }
+    }
+    saveCfg(); syncCfg(); restart();
     return;
   }
   const v = b.dataset.v!;
