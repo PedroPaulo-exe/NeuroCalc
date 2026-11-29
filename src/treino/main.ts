@@ -136,12 +136,13 @@ function speak(text: string, force = false) {
   voice.say(text);
 }
 
+const RESTART = /repet|reinici|recomec|novo teste|comecar|de novo|jogar/;
 function command(raw: string): boolean {
   const t = strip(raw);
   const setMode = (m: Mode) => { cfg.mode = m; saveCfg(); syncCfg(); restart(); toast(`modo: ${NAME[m]}`); };
   if (/\b(parar|desligar|pare)\b/.test(t)) { mic.stop(); toast('microfone desligado'); return true; }
   if (/proxim|pular|passa/.test(t)) { if (!finished) skip(); else replay(); return true; }
-  if (/repet|reinici|recomec|novo teste|comecar|de novo|jogar/.test(t)) { replay(); return true; }
+  if (RESTART.test(t)) { replay(); return true; }
   if (/\b(ler|leia|le)\b|outra vez/.test(t)) { speak(sayP(cur), true); return true; }
   if (/\b(soma|somar|adicao)\b/.test(t)) { setMode('add'); return true; }
   if (/subtra/.test(t)) { setMode('sub'); return true; }
@@ -177,7 +178,9 @@ const mic = createMic({
   isOn: () => cfg.listen,
   setOn: on => { cfg.listen = on; saveCfg(); syncCfg(); },
   onText: onVoice,
-  onCommand: text => { if (!voice.isSpeaking()) command(text); },
+  // na tela de resultado: só "reiniciar" (e parecidos), durante a janela de voz.
+  // Não espera a leitura do resultado terminar: ela não contém essas palavras.
+  onCommand: text => { if (finished && winT && RESTART.test(strip(text))) replay(); },
 });
 
 // ---------- fluxo ----------
@@ -244,6 +247,7 @@ function answer(given: string) {
 const skip = () => { if (!finished && !locked) answer(''); };
 
 function restart() {
+  closeVoiceWindow();
   mic.resume();
   clearInterval(timer); clearTimeout(lockTimer);
   running = false; finished = false; locked = false; consumed = false; entries = [];
@@ -261,14 +265,46 @@ function replay() {
   restart();
 }
 
+// ---------- janela de voz na tela de resultado ----------
+// Por VOICE_WINDOW segundos o microfone fica ouvindo (religa se o navegador desligar) e
+// "reiniciar" recomeça o teste. Depois ele dorme até o próximo teste: assim não fica
+// religando à toa nem pedindo permissão de novo.
+const VOICE_WINDOW = 15;
+let winT = 0, winEnd = 0;
+function openVoiceWindow() {
+  closeVoiceWindow();
+  if (!cfg.listen) return;
+  winEnd = performance.now() + VOICE_WINDOW * 1000;
+  mic.pause(`diga “reiniciar” · ${VOICE_WINDOW}s`, true);
+  winT = window.setInterval(tickVoiceWindow, 200);
+  tickVoiceWindow();
+}
+function tickVoiceWindow() {
+  const left = Math.max(0, Math.ceil((winEnd - performance.now()) / 1000));
+  const el = document.getElementById('voiceWin');
+  if (left <= 0) {
+    closeVoiceWindow();
+    mic.sleep('microfone em pausa até o próximo teste');
+    if (el) { el.classList.add('off'); el.innerHTML = 'tempo para falar encerrado · aperte <kbd>tab</kbd> para jogar de novo'; }
+    return;
+  }
+  mic.label(`diga “reiniciar” · ${left}s`);
+  if (el) {
+    el.hidden = false;
+    el.innerHTML = `<i class="dot"></i>diga <b>“reiniciar”</b> para jogar de novo<span class="secs">${left}s</span>`
+      + `<span class="wbar"><i style="width:${((winEnd - performance.now()) / (VOICE_WINDOW * 1000)) * 100}%"></i></span>`;
+  }
+}
+function closeVoiceWindow() { clearInterval(winT); winT = 0; }
+
 function finish() {
   if (finished) return;
   finished = true; running = false; tEnd = performance.now();
   clearInterval(timer); clearTimeout(lockTimer); locked = false;
   document.body.classList.remove('typing');
   inp.blur();
-  mic.pause('diga “repetir” para jogar de novo'); // só comandos até o próximo teste
   renderResults();
+  openVoiceWindow();
 }
 
 function renderResults() {
@@ -325,6 +361,7 @@ function renderResults() {
   const week = wkDays.map(d => `<div class="${d.today ? 't' : ''}" title="${d.v} acertos"><i style="height:${Math.max(4, (d.v / wmax) * 52)}px"></i>${d.label}</div>`).join('');
 
   resEl.innerHTML = `
+    <div class="voicewin" id="voiceWin" role="status" hidden></div>
     <div class="hero">
       <div class="badge g-${gr.g}" title="${gr.what}"><span>nível</span><b>${gr.g}</b><em>${gr.what}</em></div>
       <div>
