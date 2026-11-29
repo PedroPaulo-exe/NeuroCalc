@@ -15,6 +15,8 @@ Funciona melhor no **Chrome** ou no **Edge** (reconhecimento de voz).
 | [`/sessao/`](https://neurocalc-green.vercel.app/sessao/) | sessão: 10 questões, 40 s cada, nota final e histórico |
 | [`/aprender/`](https://neurocalc-green.vercel.app/aprender/) | aprender soma: passo a passo no ábaco clicável (direto, amigos do 5, amigos do 10) |
 
+⚠️ Compatibilidade: o reconhecimento de voz funciona melhor no Google Chrome e no Microsoft Edge. O projeto pode apresentar limitações ou não funcionar corretamente no Brave e no Mozilla Firefox, especialmente nos recursos de microfone e reconhecimento de voz.
+
 A raiz `/` redireciona para `/treino/` (configurado em `vercel.json`).
 
 ## Estrutura
