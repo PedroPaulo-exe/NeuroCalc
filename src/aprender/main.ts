@@ -1,30 +1,33 @@
-// NeuroCalc — aprender soma: passo a passo no ábaco, uma coluna por vez.
+// NeuroCalc — aprender: montar números no ábaco e somar passo a passo, uma coluna por vez.
 import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
 import { ri } from '../shared/math';
-import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
 import { toast } from '../shared/toast';
 
+type Mode = 'montar' | 'soma';
 type Order = 'ltr' | 'rtl';
-interface Cfg { digits: 1 | 2 | 3; order: Order; speak: boolean }
+interface Cfg { mode: Mode; digits: 1 | 2 | 3; order: Order }
 interface Move { place: number; delta: number; text: string }
 interface Plan { rule: string; formula: string; explain: string; moves: Move[] }
 interface Step extends Plan { title: string; place: number | null; start: number; target: number }
 
 const RODS = 7;
 const PLACE = ['unidade', 'dezena', 'centena', 'milhar', 'dezena de milhar', 'centena de milhar', 'milhão'];
+const PLACES = ['unidades', 'dezenas', 'centenas', 'milhares', 'dezenas de milhar', 'centenas de milhar', 'milhões'];
 
-const cfg: Cfg = { digits: 2, order: 'ltr', speak: true, ...store.get<Partial<Cfg>>('aprender-cfg', {}) };
+const cfg: Cfg = { mode: 'montar', digits: 2, order: 'ltr', ...store.get<Partial<Cfg>>('aprender-cfg', {}) };
+if (cfg.mode !== 'montar' && cfg.mode !== 'soma') cfg.mode = 'montar';
 if (![1, 2, 3].includes(cfg.digits)) cfg.digits = 2;
 if (cfg.order !== 'ltr' && cfg.order !== 'rtl') cfg.order = 'ltr';
-const saveCfg = () => store.set('aprender-cfg', cfg);
+const saveCfg = () => store.set('aprender-cfg', { mode: cfg.mode, digits: cfg.digits, order: cfg.order });
 
-// ---------- regras da soma no ábaco ----------
+// ---------- regras do ábaco ----------
 const pow = (p: number) => 10 ** p;
 const digitAt = (v: number, p: number) => Math.floor(v / pow(p)) % 10;
 const contas = (n: number) => `${n} ${n === 1 ? 'conta' : 'contas'}`;
 const na = (p: number) => `na ${PLACE[p]}`;
+const fmtN = (n: number) => n.toLocaleString('pt-BR');
 function beadsAdd(n: number) {
   if (n < 5) return `suba ${contas(n)} de baixo`;
   if (n === 5) return 'desça a conta de cima';
@@ -35,6 +38,8 @@ function beadsSub(n: number) {
   if (n === 5) return 'suba a conta de cima';
   return `suba a conta de cima e desça ${contas(n - 5)} de baixo`;
 }
+/** valor de cada conta encostada na barra: 7 → "5 + 1 + 1" */
+const beadMath = (d: number) => (d === 0 ? '0' : [...(d >= 5 ? ['5'] : []), ...Array<string>(d % 5).fill('1')].join(' + '));
 
 /** como somar d na casa p, com o ábaco mostrando v */
 function planAdd(v: number, p: number, d: number): Plan {
@@ -98,32 +103,80 @@ function buildSteps(a: number, b: number): Step[] {
   let v = a;
   for (const p of placesOf(b)) {
     const d = digitAt(b, p);
+    if (!d) continue; // algarismo 0: nada muda nesta coluna
     steps.push({ title: `${PLACE[p]} +${d}`, place: p, start: v, target: v + d * pow(p), ...planAdd(v, p, d) });
     v += d * pow(p);
   }
   return steps;
 }
 
-// sem zeros no segundo número: todo passo tem algo para fazer
+// sem zeros no segundo número sorteado: todo passo tem algo para fazer
 const numNoZero = (n: number) => Number(Array.from({ length: n }, () => ri(1, 9)).join(''));
 const numAny = (n: number) => ri(n === 1 ? 1 : pow(n - 1), pow(n) - 1);
 
 // ---------- elementos e estado ----------
+const nav = $('#cfg'), abEl = $('#abaco'), valEl = $('#val'), msgEl = $('#msg'), doneEl = $('#doneN');
+const montarBox = $('#montarBox'), somaBox = $('#somaBox'), ctlEl = $('#ctl');
+const numIn = $<HTMLInputElement>('#numIn'), numTitle = $('#numTitle'), numSum = $('#numSum'), colsEl = $('#cols');
+const sumForm = $<HTMLFormElement>('#sumForm'), sumIn = $<HTMLInputElement>('#sumIn');
 const probEl = $('#prob'), stepsEl = $('#steps'), ruleEl = $('#rule'), explainEl = $('#explain'), movesEl = $('#moves');
-const valEl = $('#val'), msgEl = $('#msg'), abEl = $('#abaco'), nav = $('#cfg'), doneEl = $('#doneN');
 
-let a = 0, b = 0, steps: Step[] = [], si = 0, value = 0, prog = 0, finished = false, busy = 0, primed = false;
+let value = 0;                 // o que o ábaco mostra
+let built = 0;                 // número digitado no modo montar
+let a = 0, b = 0, steps: Step[] = [], si = 0, prog = 0, finished = false, busy = 0;
 let cum: number[] = [];
 let doneCount = store.get<number>('aprender-feitas', 0);
+let hover: number | null = null; // casa em destaque ao passar o mouse na explicação
 
-const abacus = createAbacus(abEl, RODS, { onBead, labels: ['U', 'D', 'C', 'UM'] });
-
-const voice = createSpeaker({ keepAlive: true });
-const say = (t: string) => { if (cfg.speak && primed) voice.say(t.replace(/\s*\([^)]*\)/g, '').replace(/→/g, ',')); };
+const abacus = createAbacus(abEl, RODS, { onBead, labels: ['U', 'D', 'C', 'UM', 'DM', 'CM', 'M'] });
 const cur = () => steps[si];
 
 // ---------- tela ----------
+function highlight(strong: Set<number>, weak: Set<number>) {
+  abEl.querySelectorAll<SVGElement>('.col').forEach(c => {
+    const p = RODS - 1 - Number(c.dataset.c);
+    c.classList.toggle('hl', strong.has(p));
+    c.classList.toggle('hl2', weak.has(p));
+  });
+}
+
 function render() {
+  const montar = cfg.mode === 'montar';
+  montarBox.hidden = !montar; somaBox.hidden = montar; ctlEl.hidden = montar;
+  nav.querySelectorAll<HTMLElement>('.soma-only').forEach(el => { el.hidden = montar; });
+  abacus(String(value));
+  valEl.innerHTML = `no ábaco: <b>${fmtN(value)}</b>`;
+  doneEl.textContent = String(doneCount);
+  if (montar) renderMontar(); else renderSoma();
+}
+
+function renderMontar() {
+  msgEl.textContent = '';
+  const v = built;
+  if (!v) {
+    numTitle.textContent = 'digite um número para ver como ele fica no ábaco';
+    numSum.textContent = '';
+    colsEl.innerHTML = '';
+    highlight(new Set(), new Set());
+    return;
+  }
+  const len = String(v).length;
+  const ps = Array.from({ length: len }, (_, i) => len - 1 - i); // da maior para a menor
+  numTitle.innerHTML = `como montar <b>${fmtN(v)}</b> <span class="dim">· da esquerda para a direita</span>`;
+  numSum.textContent = `${fmtN(v)} = ` + ps.filter(p => digitAt(v, p)).map(p => {
+    const d = digitAt(v, p);
+    return `${d} ${d === 1 ? PLACE[p] : PLACES[p]}`;
+  }).join(' + ');
+  colsEl.innerHTML = ps.map(p => {
+    const d = digitAt(v, p);
+    return `<li data-p="${p}" class="${d ? '' : 'zero'}"><span class="pl">${PLACE[p]}</span><b>${d}</b>`
+      + `<span class="how">${d ? beadsAdd(d) : 'haste vazia: nenhuma conta na barra'}</span><span class="calc">${beadMath(d)}</span></li>`;
+  }).join('');
+  const strong = new Set<number>(hover !== null ? [hover] : []);
+  highlight(strong, new Set(ps));
+}
+
+function renderSoma() {
   const st = cur();
   probEl.innerHTML = `${a} <span class="op">+</span> ${b}`;
   stepsEl.innerHTML = steps.map((s, i) => `<span class="${i < si || finished ? 'ok' : i === si ? 'cur' : ''}">${i + 1}. ${s.title}</span>`).join('');
@@ -142,33 +195,54 @@ function render() {
     if (st.place === null) st.moves.forEach(m => strong.add(m.place));
     else { strong.add(st.place); st.moves.forEach(m => { if (m.place !== st.place) weak.add(m.place); }); }
   }
-  abEl.querySelectorAll<SVGElement>('.col').forEach(c => {
-    const p = RODS - 1 - Number(c.dataset.c);
-    c.classList.toggle('hl', strong.has(p));
-    c.classList.toggle('hl2', weak.has(p));
-  });
-  abacus(String(value));
-  valEl.innerHTML = `no ábaco: <b>${value}</b>`;
-  doneEl.textContent = String(doneCount);
+  highlight(strong, weak);
 }
 
-function newProblem() {
+// ---------- modo montar ----------
+function setBuilt(v: number) {
+  built = v; value = v;
+  numIn.value = v ? String(v) : '';
+  render();
+}
+numIn.addEventListener('input', () => {
+  const v = numIn.value.replace(/\D/g, '').slice(0, RODS);
+  built = value = v ? Number(v) : 0;
+  numIn.value = v;
+  render();
+});
+colsEl.addEventListener('mouseover', e => {
+  const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-p]');
+  const p = li ? Number(li.dataset.p) : null;
+  if (p !== hover) { hover = p; renderMontar(); }
+});
+colsEl.addEventListener('mouseleave', () => { hover = null; renderMontar(); });
+
+// ---------- modo soma ----------
+function startProblem(x: number, y: number) {
   clearTimeout(busy); busy = 0;
-  a = numAny(cfg.digits); b = numNoZero(cfg.digits);
+  a = x; b = y;
   steps = buildSteps(a, b);
   value = 0; finished = false;
   msgEl.textContent = ''; msgEl.className = '';
   startStep(0);
 }
+const newProblem = () => startProblem(numAny(cfg.digits), numNoZero(cfg.digits));
 function startStep(i: number) {
   si = i; prog = 0;
   const st = cur();
   cum = st.moves.reduce<number[]>((acc, m) => [...acc, acc[acc.length - 1] + m.delta * pow(m.place)], [st.start]).slice(1);
   render();
-  say(`${st.title}. ${st.moves.map(m => m.text).join('. ')}`);
 }
+sumForm.addEventListener('submit', e => {
+  e.preventDefault();
+  const m = sumIn.value.match(/^\s*(\d{1,4})\s*[+\s]\s*(\d{1,4})\s*$/);
+  if (!m || !Number(m[1]) || !Number(m[2])) { toast('Digite assim: 47 + 85 (até 4 algarismos em cada número).'); return; }
+  startProblem(Number(m[1]), Number(m[2]));
+  sumIn.blur();
+});
 
 function check() {
+  if (cfg.mode === 'montar') { setBuilt(value); return; }
   if (finished) { render(); return; }
   const st = cur();
   if (value === st.target) {
@@ -194,11 +268,9 @@ function finish() {
   doneCount++; store.set('aprender-feitas', doneCount);
   msgEl.textContent = `${a} + ${b} = ${a + b}`; msgEl.className = 'good big';
   render();
-  say(`Pronto. ${a} mais ${b} é ${a + b}.`);
 }
 
 function onBead(rod: number, bead: 'h' | number) {
-  primed = true;
   if (busy) return;
   const p = RODS - 1 - rod;
   const x = digitAt(value, p);
@@ -211,7 +283,7 @@ function onBead(rod: number, bead: 'h' | number) {
 
 /** mostra o passo atual sozinho, um movimento por vez */
 function demo() {
-  if (busy || finished) return;
+  if (cfg.mode !== 'soma' || busy || finished) return;
   const st = cur();
   value = st.start; prog = 0; msgEl.textContent = '';
   render();
@@ -225,31 +297,34 @@ function demo() {
   busy = window.setTimeout(tick, 500);
 }
 function redo() {
-  if (busy || finished) return;
+  if (cfg.mode !== 'soma' || busy || finished) return;
   value = cur().start; prog = 0; msgEl.textContent = '';
   render();
 }
 
 // ---------- opções ----------
+function setMode(m: Mode) {
+  cfg.mode = m; saveCfg(); syncCfg();
+  clearTimeout(busy); busy = 0;
+  if (m === 'montar') { setBuilt(built); numIn.focus(); }
+  else newProblem();
+}
 function syncCfg() {
-  nav.querySelectorAll<HTMLButtonElement>('[data-d]').forEach(x => { const on = String(cfg.digits) === x.dataset.d; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
-  nav.querySelectorAll<HTMLButtonElement>('[data-o]').forEach(x => { const on = cfg.order === x.dataset.o; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); });
-  nav.querySelectorAll<HTMLButtonElement>('[data-t]').forEach(x => { x.classList.toggle('on', cfg.speak); x.setAttribute('aria-pressed', String(cfg.speak)); });
+  const mark = (sel: string, on: (x: HTMLButtonElement) => boolean) => nav.querySelectorAll<HTMLButtonElement>(sel).forEach(x => {
+    x.classList.toggle('on', on(x)); x.setAttribute('aria-pressed', String(on(x)));
+  });
+  mark('[data-mode]', x => cfg.mode === x.dataset.mode);
+  mark('[data-d]', x => String(cfg.digits) === x.dataset.d);
+  mark('[data-o]', x => cfg.order === x.dataset.o);
 }
 nav.addEventListener('click', e => {
   const x = (e.target as HTMLElement).closest('button');
   if (!x) return;
-  primed = true;
+  if (x.dataset.mode) { setMode(x.dataset.mode as Mode); return; }
   if (x.dataset.d) cfg.digits = Number(x.dataset.d) as Cfg['digits'];
   else if (x.dataset.o) {
     cfg.order = x.dataset.o as Order;
     if (cfg.order === 'rtl') toast('Da direita para a esquerda também dá certo, mas o padrão do ábaco é da esquerda para a direita.');
-  } else if (x.dataset.t) {
-    voice.resetWarn(); cfg.speak = !cfg.speak;
-    toast(cfg.speak ? 'leitura ligada' : 'leitura desligada');
-    if (!cfg.speak) voice.hush();
-    saveCfg(); syncCfg();
-    return;
   }
   saveCfg(); syncCfg(); newProblem();
 });
@@ -258,16 +333,15 @@ nav.addEventListener('click', e => {
 $('#show').addEventListener('click', demo);
 $('#redo').addEventListener('click', redo);
 $('#new').addEventListener('click', newProblem);
-for (const ev of ['pointerdown', 'keydown']) {
-  document.addEventListener(ev, () => {
-    if (primed) return;
-    primed = true;
-    if (cfg.speak) { voice.keepAwake(); if (!finished) say(`${cur().title}. ${cur().moves.map(m => m.text).join('. ')}`); }
-  });
-}
+$('#clear').addEventListener('click', () => { setBuilt(0); numIn.focus(); });
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const tag = (document.activeElement as HTMLElement | null)?.tagName;
+  if (tag === 'INPUT') return; // digitando: sem atalhos
+  if (cfg.mode === 'montar') {
+    if (/^\d$/.test(e.key)) numIn.focus(); // começar a digitar em qualquer lugar
+    return;
+  }
   if (e.key === ' ' && tag !== 'BUTTON') { e.preventDefault(); demo(); }
   else if (e.key === 'Enter' && finished) { e.preventDefault(); newProblem(); }
   else if (e.key.toLowerCase() === 'z') redo();
@@ -276,4 +350,5 @@ document.addEventListener('keydown', e => {
 
 // ---------- início ----------
 syncCfg();
-newProblem();
+newProblem();          // deixa uma conta pronta para o modo soma
+setMode(cfg.mode);

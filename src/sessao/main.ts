@@ -127,7 +127,8 @@ function command(raw: string): boolean {
   if (/\bpaus/.test(t)) { pause(); return true; }
   if (/continu|retom|voltar/.test(t)) { resume(); return true; }
   if (/pular|proxim|passa/.test(t)) { skip(); return true; }
-  if (/repet|de novo|outra vez/.test(t)) { if (phase === 'run') speak(sayP(cur()), true); return true; }
+  if (/repet|reinici|recomec|de novo/.test(t)) { play(); return true; }
+  if (/\b(ler|leia|le)\b|outra vez/.test(t)) { if (phase === 'run') speak(sayP(cur()), true); return true; }
   if (/\b(parar|pare|encerrar|sair)\b/.test(t)) { stopSession(); return true; }
   return false;
 }
@@ -146,6 +147,7 @@ const mic = createMic({
   isOn: () => cfg.listen,
   setOn: on => { cfg.listen = on; saveCfg(); syncCfg(); },
   onText: onVoice,
+  onCommand: text => { if (!voice.isSpeaking()) command(text); },
 });
 
 // ---------- telas ----------
@@ -300,6 +302,7 @@ function renderDesc() {
 // ---------- fluxo ----------
 function play() {
   primed = true;
+  voice.restartBeep();
   mic.resume();
   clearTimeout(feedbackT);
   set = makeSet(); results = []; qi = 0;
@@ -364,13 +367,13 @@ function stopSession() {
   clearTimeout(feedbackT); hush();
   phase = 'idle';
   view('idle');
-  mic.pause();
+  mic.pause('diga “repetir” para jogar de novo');
   toast('sessão encerrada');
 }
 function finish() {
   phase = 'done';
   hush();
-  mic.pause();
+  mic.pause('diga “repetir” para jogar de novo');
   const ok = results.filter(r => r.ok).length;
   const ms = results.reduce((s, r) => s + r.ms, 0) / results.length;
   const nota = grade(results, ms);

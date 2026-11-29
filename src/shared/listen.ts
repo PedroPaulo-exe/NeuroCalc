@@ -44,6 +44,8 @@ export function createMic(o: {
   isOn(): boolean;
   setOn(on: boolean): void;
   onText(text: string, final: boolean): void;
+  /** em pausa, só as frases completas chegam aqui (ex.: "repetir" na tela de resultado) */
+  onCommand?(text: string): void;
 }) {
   const w = window as unknown as { SpeechRecognition?: SRCtor; webkitSpeechRecognition?: SRCtor };
   const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
@@ -51,9 +53,15 @@ export function createMic(o: {
   const micLbl = micEl.children[1] as HTMLElement;
   let rec: SRInstance | null = null;
   let paused = false, live = false, fileWarned = false;
+  let sleeping = false;   // dormindo: microfone parado de verdade, ignora tudo até resume()
+  let forceAlive = false; // em pausa, mas religando sempre (janela curta de comandos)
   // live = o navegador está ouvindo agora. Cada rec.start() pode mostrar o pedido de permissão
   // (sempre, quando a página é aberta como arquivo), então só religamos quando é preciso.
-  const setLabel = () => { micLbl.textContent = paused ? 'microfone em pausa' : 'ouvindo'; micEl.classList.toggle('paused', paused); };
+  let pauseLabel = '';
+  const setLabel = () => { micLbl.textContent = paused ? pauseLabel : 'ouvindo'; micEl.classList.toggle('paused', paused); };
+  // aberto como arquivo, cada religada pede permissão: em pausa, não religa sozinho
+  const restartWhilePaused = location.protocol !== 'file:';
+  const keepListening = () => !paused || forceAlive || (restartWhilePaused && !!o.onCommand);
 
   function start() {
     if (!SR) { toast('Reconhecimento de voz não disponível neste navegador. Use o Chrome ou o Edge.'); o.setOn(false); return; }
@@ -61,11 +69,17 @@ export function createMic(o: {
       const r = rec = new SR();
       r.lang = 'pt-BR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
       r.onresult = e => {
-        if (paused) return; // em pausa: continua ligado, mas ignora o que ouve
+        if (sleeping) return;
         for (let i = e.resultIndex; i < e.results.length; i++) {
-          const text = String(e.results[i][0].transcript);
+          const text = String(e.results[i][0].transcript), final = Boolean(e.results[i].isFinal);
+          if (paused) { // em pausa: só comandos, nada de respostas
+            if (!o.onCommand) continue;
+            micTxt.textContent = '“' + text.trim() + '”';
+            if (final) o.onCommand(text);
+            continue;
+          }
           micTxt.textContent = '“' + text.trim() + '”';
-          o.onText(text, Boolean(e.results[i].isFinal));
+          o.onText(text, final);
         }
       };
       r.onerror = e => {
@@ -79,35 +93,50 @@ export function createMic(o: {
       r.onend = () => {
         live = false;
         if (!o.isOn()) { micEl.hidden = true; return; }
-        if (!paused) setTimeout(listen, 250); // em pausa, só religa no resume()
+        if (!sleeping && keepListening()) setTimeout(listen, 250);
       };
     }
     if (location.protocol === 'file:' && !fileWarned) {
       fileWarned = true;
       toast('Aberto como arquivo, o navegador pede o microfone toda vez. Use o site ou "npm run serve" para ele lembrar a permissão.');
     }
-    o.setOn(true); paused = false; setLabel();
+    o.setOn(true); paused = false; sleeping = false; forceAlive = false; setLabel();
     micEl.hidden = false; micTxt.textContent = '';
     listen();
   }
   function listen() {
-    if (!rec || live || !o.isOn() || paused) return;
+    if (!rec || live || !o.isOn() || sleeping || !keepListening()) return;
     try { rec.start(); live = true; } catch { /* já ativo */ }
   }
   function stop() {
-    o.setOn(false); paused = false; micEl.hidden = true;
+    o.setOn(false); paused = false; sleeping = false; forceAlive = false; micEl.hidden = true;
     try { rec?.stop(); } catch { /* ok */ }
   }
-  /** ignora a voz sem desligar o microfone (ex.: tela de resultado); se o navegador encerrar, não religa */
-  function pause() {
-    if (!o.isOn() || paused) return;
-    paused = true; setLabel(); micTxt.textContent = '';
-  }
-  /** volta a usar a voz; só religa o microfone se o navegador o tiver encerrado durante a pausa */
-  function resume() {
-    if (!o.isOn() || !paused) return;
-    paused = false; setLabel();
+  /**
+   * Fora do jogo (ex.: tela de resultado): ignora respostas e só aceita comandos (onCommand).
+   * alive = true religa o microfone sempre que o navegador desligar (use só por pouco tempo:
+   * aberto como arquivo, cada religada pede permissão).
+   */
+  function pause(label = 'microfone em pausa', alive = false) {
+    pauseLabel = label;
+    if (!o.isOn()) return;
+    paused = true; sleeping = false; forceAlive = alive; setLabel(); micTxt.textContent = '';
     listen();
   }
-  return { start, stop, pause, resume, toggle: () => (o.isOn() ? stop() : start()) };
+  /** para o microfone de verdade até resume(): não ouve nada e não pede permissão */
+  function sleep(label = 'microfone em pausa') {
+    pauseLabel = label;
+    if (!o.isOn()) return;
+    paused = true; sleeping = true; forceAlive = false; setLabel(); micTxt.textContent = '';
+    try { rec?.stop(); } catch { /* ok */ }
+  }
+  /** troca o texto mostrado em pausa (ex.: contagem regressiva) */
+  function label(text: string) { pauseLabel = text; if (paused) setLabel(); }
+  /** volta a usar a voz; religa o microfone se ele tiver sido desligado durante a pausa */
+  function resume() {
+    if (!o.isOn() || !paused) return;
+    paused = false; sleeping = false; forceAlive = false; setLabel(); micTxt.textContent = '';
+    listen();
+  }
+  return { start, stop, pause, sleep, label, resume, toggle: () => (o.isOn() ? stop() : start()) };
 }

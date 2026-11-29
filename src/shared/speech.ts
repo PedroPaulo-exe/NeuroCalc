@@ -48,9 +48,11 @@ export function createSpeaker(opts: { keepAlive?: boolean } = {}) {
     }
   }
   /** sinal curto de erro: dois toques graves descendentes */
-  const errorBeep = () => tones([[220, 0], [165, 0.12]], 'triangle', 0.35, 0.11);
+  const errorBeep = () => tones([[220, 0], [165, 0.13]], 'triangle', 0.8, 0.14);
   /** sinal curto de acerto: dois toques agudos ascendentes */
-  const okBeep = () => tones([[660, 0], [990, 0.07]], 'sine', 0.2, 0.09);
+  const okBeep = () => tones([[660, 0], [990, 0.08]], 'triangle', 0.6, 0.12);
+  /** sinal de recomeço: três notas subindo (dó, mi, sol) */
+  const restartBeep = () => tones([[523, 0], [659, 0.08], [784, 0.16]], 'triangle', 0.55, 0.14);
 
   function say(text: string) {
     if (opts.keepAlive) keepAwake();
@@ -90,5 +92,6 @@ export function createSpeaker(opts: { keepAlive?: boolean } = {}) {
     keepAwake,
     errorBeep,
     okBeep,
+    restartBeep,
   };
 }

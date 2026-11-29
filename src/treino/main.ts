@@ -140,9 +140,9 @@ function command(raw: string): boolean {
   const t = strip(raw);
   const setMode = (m: Mode) => { cfg.mode = m; saveCfg(); syncCfg(); restart(); toast(`modo: ${NAME[m]}`); };
   if (/\b(parar|desligar|pare)\b/.test(t)) { mic.stop(); toast('microfone desligado'); return true; }
-  if (/proxim|pular|passa/.test(t)) { if (!finished) skip(); else restart(); return true; }
-  if (/repet|de novo|outra vez/.test(t)) { speak(sayP(cur), true); return true; }
-  if (/reinici|recomec|novo teste|comecar/.test(t)) { restart(); return true; }
+  if (/proxim|pular|passa/.test(t)) { if (!finished) skip(); else replay(); return true; }
+  if (/repet|reinici|recomec|novo teste|comecar|de novo|jogar/.test(t)) { replay(); return true; }
+  if (/\b(ler|leia|le)\b|outra vez/.test(t)) { speak(sayP(cur), true); return true; }
   if (/\b(soma|somar|adicao)\b/.test(t)) { setMode('add'); return true; }
   if (/subtra/.test(t)) { setMode('sub'); return true; }
   if (/multiplica/.test(t)) { setMode('mul'); return true; }
@@ -177,6 +177,7 @@ const mic = createMic({
   isOn: () => cfg.listen,
   setOn: on => { cfg.listen = on; saveCfg(); syncCfg(); },
   onText: onVoice,
+  onCommand: text => { if (!voice.isSpeaking()) command(text); },
 });
 
 // ---------- fluxo ----------
@@ -254,13 +255,19 @@ function restart() {
   speak(sayP(cur));
 }
 
+/** reinício pedido por você (tab, botão, enter, voz): com o sinal sonoro */
+function replay() {
+  if (cfg.sound) voice.restartBeep();
+  restart();
+}
+
 function finish() {
   if (finished) return;
   finished = true; running = false; tEnd = performance.now();
   clearInterval(timer); clearTimeout(lockTimer); locked = false;
   document.body.classList.remove('typing');
   inp.blur();
-  mic.pause(); // sem teste rodando, não fica religando o microfone
+  mic.pause('diga “repetir” para jogar de novo'); // só comandos até o próximo teste
   renderResults();
 }
 
@@ -353,7 +360,7 @@ function renderResults() {
     </div>
     <div class="acts"><button id="again">próximo teste <kbd>tab</kbd></button></div>`;
   testEl.hidden = true; resEl.hidden = false;
-  $('#again').addEventListener('click', restart);
+  $('#again').addEventListener('click', replay);
   countUp($('#scoreN'), score);
   speak(n ? `Fim. ${score} pontos. Nível ${gr.g.split('').join(' ')}. ${acc} por cento de precisão.` : 'Fim. Nenhuma resposta.');
 }
@@ -394,7 +401,7 @@ resEl.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLElement>('[data-m]');
   if (!b) return;
   cfg.mode = b.dataset.m as Mode; cfg.digits = Number(b.dataset.d);
-  saveCfg(); syncCfg(); restart();
+  saveCfg(); syncCfg(); replay();
   toast(`${NAME[cfg.mode]} · ${cfg.digits} alg.`);
 });
 
@@ -449,7 +456,7 @@ function prime() {
 inp.addEventListener('focus', () => stage.classList.remove('blur'));
 inp.addEventListener('blur', () => { if (!finished) stage.classList.add('blur'); });
 stage.addEventListener('click', focus);
-$('#restart').addEventListener('click', restart);
+$('#restart').addEventListener('click', replay);
 for (const ev of ['pointerdown', 'click', 'touchend']) document.addEventListener(ev, prime);
 
 inp.addEventListener('input', () => {
@@ -462,9 +469,9 @@ inp.addEventListener('input', () => {
 
 document.addEventListener('keydown', e => {
   prime();
-  if (e.key === 'Tab') { e.preventDefault(); restart(); return; }
+  if (e.key === 'Tab') { e.preventDefault(); replay(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') { e.preventDefault(); mic.toggle(); return; }
-  if (finished) { if (e.key === 'Enter') { e.preventDefault(); restart(); } return; }
+  if (finished) { if (e.key === 'Enter') { e.preventDefault(); replay(); } return; }
   if (document.activeElement !== inp && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1) {
     const tag = (document.activeElement as HTMLElement | null)?.tagName;
     if (tag !== 'BUTTON' || /\d/.test(e.key)) focus();

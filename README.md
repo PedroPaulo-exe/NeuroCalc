@@ -52,7 +52,7 @@ A fonte Roboto Mono é servida pelo próprio site (pacote `@fontsource-variable/
 ## Treino livre
 - `tab` reiniciar · `enter`/`espaço` confirmar · `esc` pular · `ctrl+m` liga/desliga o microfone
 - A resposta certa avança sozinha. Clique em "hoje …" no topo para mudar a meta diária (25/50/100/200).
-- Voz: a resposta ("cinquenta e sete" ou "57"), "próximo", "repetir", "reiniciar", "parar",
+- Voz: a resposta ("cinquenta e sete" ou "57"), "repetir" (reinicia o teste, também na tela de resultado), "próximo", "ler a conta", "parar",
   "soma", "subtração", "multiplicação", "divisão", "aleatório", "dois algarismos", "tempo", "contas".
 - Soma/subtração: 2, 3 ou 5 parcelas com N algarismos; a subtração nunca dá negativo.
   Multiplicação: N algarismos × 1 algarismo (× 2 algarismos no nível 3). Divisão: sempre exata.
@@ -62,7 +62,7 @@ A fonte Roboto Mono é servida pelo próprio site (pacote `@fontsource-variable/
 - Soma e subtração com 2 ou 3 algarismos; multiplicação e divisão com 2 algarismos
   (2 × 1 alg. por padrão, ou 2 × 2 alg.). A divisão é sempre exata e o resultado tem 2 algarismos.
 - Pausar (`esc`), pular e parar. No fim: média de acertos, nota, tempo médio e a lista das 10 contas. `h` abre o histórico.
-- Voz: "começar", "pausar", "continuar", "pular", "repetir", "parar", "desligar microfone" e a resposta falada.
+- Voz: "repetir" (joga de novo, também na tela de resultado), "começar", "pausar", "continuar", "pular", "ler a conta", "parar", "desligar microfone" e a resposta falada.
 
 ## Aprender soma
 - Uma conta por vez, coluna por coluna, **da esquerda para a direita** (padrão do ábaco; dá para inverter nas opções).
