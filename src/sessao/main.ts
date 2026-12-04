@@ -2,7 +2,7 @@
 import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
 import { createMic, parseNum, strip } from '../shared/listen';
-import { OPS, SYM, type Op, type Problem, dayKey, fmt, fmtHTML, ri, sayP } from '../shared/math';
+import { OPS, SYM, type Op, type Problem, dayKey, fmt, fmtHTML, ri, sayP, shuffle } from '../shared/math';
 import { GRADES, NONE, rank } from '../shared/grades';
 import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
@@ -56,8 +56,7 @@ function make(op: Op): Problem {
 function makeSet(): Problem[] {
   const out: Problem[] = [];
   // distribui as operações escolhidas de forma equilibrada e embaralha
-  const ops: Op[] = Array.from({ length: Q }, (_, i) => cfg.ops[i % cfg.ops.length]);
-  for (let i = ops.length - 1; i > 0; i--) { const j = ri(0, i); [ops[i], ops[j]] = [ops[j], ops[i]]; }
+  const ops: Op[] = shuffle(Array.from({ length: Q }, (_, i) => cfg.ops[i % cfg.ops.length]));
   for (const op of ops) {
     let p = make(op);
     for (let k = 0; k < 10 && out.some(o => o.terms.join() === p.terms.join() && o.op === p.op); k++) p = make(op);

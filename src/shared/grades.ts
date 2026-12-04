@@ -10,6 +10,6 @@ export const GRADES = [
 
 export const NONE = { g: 'D', what: 'continue treinando' } as const;
 
-/** do pior para o melhor */
-export const ORDER = ['D', 'C', 'B', 'A', 'S', 'SS'];
+/** do pior para o melhor, derivado de GRADES para não ficar dessincronizado */
+export const ORDER: string[] = [NONE.g, ...GRADES.map(x => x.g).reverse()];
 export const rank = (g: string) => ORDER.indexOf(g);
