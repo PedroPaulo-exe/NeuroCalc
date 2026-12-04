@@ -1,7 +1,7 @@
 // NeuroCalc — aprender: montar números no ábaco e somar passo a passo, uma coluna por vez.
 import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
-import { ri } from '../shared/math';
+import { randNum, ri } from '../shared/math';
 import { store } from '../shared/store';
 import { toast } from '../shared/toast';
 
@@ -112,7 +112,7 @@ function buildSteps(a: number, b: number): Step[] {
 
 // sem zeros no segundo número sorteado: todo passo tem algo para fazer
 const numNoZero = (n: number) => Number(Array.from({ length: n }, () => ri(1, 9)).join(''));
-const numAny = (n: number) => ri(n === 1 ? 1 : pow(n - 1), pow(n) - 1);
+const numAny = randNum;
 
 // ---------- elementos e estado ----------
 const nav = $('#cfg'), abEl = $('#abaco'), valEl = $('#val'), msgEl = $('#msg'), doneEl = $('#doneN');

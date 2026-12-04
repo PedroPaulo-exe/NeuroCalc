@@ -8,6 +8,8 @@ const SAY: Record<Op, string> = { add: 'mais', sub: 'menos', mul: 'vezes', div: 
 /** inteiro aleatório entre a e b (inclusive) */
 export const ri = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1));
 export const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
+/** número aleatório com exatamente n dígitos */
+export const randNum = (n: number) => ri(n === 1 ? 1 : 10 ** (n - 1), 10 ** n - 1);
 /** embaralha o array no lugar (Fisher–Yates) e o devolve */
 export function shuffle<T>(a: T[]): T[] {
   for (let i = a.length - 1; i > 0; i--) { const j = ri(0, i); [a[i], a[j]] = [a[j], a[i]]; }

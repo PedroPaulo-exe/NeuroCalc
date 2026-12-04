@@ -2,7 +2,7 @@
 import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
 import { createMic, parseNum, strip } from '../shared/listen';
-import { OPS, type Op, type Problem, dayKey, fmt, fmtHTML, ri, sayP, sum } from '../shared/math';
+import { OPS, type Op, type Problem, dayKey, fmt, fmtHTML, randNum, ri, sayP, sum } from '../shared/math';
 import { GRADES, NONE, rank } from '../shared/grades';
 import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
@@ -41,7 +41,7 @@ const opsSym = (ops: Op[]) => ops.map(o => SYM_OP[o]).join(' ');
 // ---------- contas ----------
 const lo = (n: number) => (n === 1 ? 1 : 10 ** (n - 1));
 const hi = (n: number) => 10 ** n - 1;
-const num = (n: number) => ri(lo(n), hi(n));
+const num = randNum;
 
 function make(op: Op): Problem {
   const n = cfg.digits;

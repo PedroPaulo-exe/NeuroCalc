@@ -2,7 +2,7 @@
 import { createAbacus } from '../shared/abacus';
 import { $ } from '../shared/dom';
 import { createMic, parseNum, strip } from '../shared/listen';
-import { OPS, SYM, type Op, type Problem, dayKey, fmt, fmtHTML, ri, sayP, shuffle } from '../shared/math';
+import { OPS, SYM, type Op, type Problem, dayKey, fmt, fmtHTML, ri, randNum, sayP, shuffle } from '../shared/math';
 import { GRADES, NONE, rank } from '../shared/grades';
 import { createSpeaker } from '../shared/speech';
 import { store } from '../shared/store';
@@ -29,7 +29,7 @@ const saveCfg = () => store.set('sessao-cfg', cfg);
 const history = store.get<Session[]>('sessoes', []);
 
 // ---------- contas ----------
-const num = (n: number) => ri(10 ** (n - 1), 10 ** n - 1);
+const num = randNum;
 function make(op: Op): Problem {
   if (op === 'add') {
     const n = cfg.addLen;
